@@ -499,13 +499,13 @@ create or replace function public.scoped_employees()
 returns setof public.employees
 language sql stable security definer
 set search_path = public
-as $
+as $$
   select e.*
   from public.employees e
   where public.current_app_role() is not null
     and (public.my_allowed_departments() is null
          or e.department = any (public.my_allowed_departments()));
-$;
+$$;
 
 create or replace function public.get_filter_options(
   p_departments     text[] default null,
@@ -514,7 +514,7 @@ create or replace function public.get_filter_options(
 returns jsonb
 language sql stable security definer
 set search_path = public
-as $
+as $$
   with base as (
     select * from public.scoped_employees() e
     where (p_departments is null or e.department = any (p_departments))
@@ -565,7 +565,7 @@ create or replace function public.get_attrition(
 returns jsonb
 language plpgsql security definer
 set search_path = public
-as $
+as $$
 declare
   v_active   int;
   v_resigned int;
@@ -728,17 +728,17 @@ create or replace function public.list_employee_numbers()
 returns text[]
 language sql stable security definer
 set search_path = public
-as $
+as $$
   select case when public.is_admin()
               then coalesce(array_agg(employee_number), '{}'::text[]) end
   from public.employees;
-$;
+$$;
 
 create or replace function public.get_department_rollup()
 returns jsonb
 language sql stable security definer
 set search_path = public
-as $
+as $$
   select case when public.is_admin() then coalesce((
     select jsonb_agg(jsonb_build_object(
              'department_raw', coalesce(department_raw, '(blank)'),
@@ -747,7 +747,7 @@ as $
     from (select department_raw, department, count(*) c
           from public.employees group by 1, 2) d
   ), '[]'::jsonb) end;
-$;
+$$;
 
 -- ---------------------------------------------------------------------
 -- 10. User management RPCs (admin only)
