@@ -35,10 +35,14 @@ interface Point {
   cum_pct: number;
 }
 
+export type TrendGran = Gran;
+
 interface Props {
   data: TrendPoint[]; // monthly series from get_attrition
   params: AttritionParams;
   periodActive: number; // KPI "active", denominator for cumulative %
+  /** Click on a point: key is the bucket start (YYYY-MM-DD for day/week, YYYY-MM for month). */
+  onPointClick?: (p: { key: string; gran: Gran; label: string }) => void;
 }
 
 function fromDaily(daily: DailyPoint[], gran: 'day' | 'week', periodActive: number): Point[] {
@@ -95,7 +99,7 @@ function fromMonthly(rows: TrendPoint[], periodActive: number): Point[] {
   });
 }
 
-export function TrendChart({ data, params, periodActive }: Props) {
+export function TrendChart({ data, params, periodActive, onPointClick }: Props) {
   const [gran, setGran] = useState<Gran>('day');
   const [metric, setMetric] = useState<Metric>('resigned');
   const daily = useDailyTrend(params, gran !== 'month');
@@ -116,7 +120,7 @@ export function TrendChart({ data, params, periodActive }: Props) {
       icon={<TrendingUp size={16} />}
       accent="sky"
       title="Attrition trend"
-      subtitle={`${m.label} · ${g.per} · ${fmtDate(params.start)} – ${fmtDate(params.end)}`}
+      subtitle={`${m.label} · ${g.per} · ${fmtDate(params.start)} – ${fmtDate(params.end)}${onPointClick ? ' · click a point to drill in' : ''}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <select className="input w-auto py-1.5 text-xs" value={metric} onChange={(e) => setMetric(e.target.value as Metric)} title={m.hint}>
@@ -145,7 +149,15 @@ export function TrendChart({ data, params, periodActive }: Props) {
       ) : (
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={points} margin={{ top: 12, right: 12, left: -8, bottom: 0 }}>
+            <AreaChart
+              data={points}
+              margin={{ top: 12, right: 12, left: -8, bottom: 0 }}
+              style={{ cursor: onPointClick ? 'pointer' : 'default' }}
+              onClick={(e) => {
+                const p = (e as { activePayload?: { payload: Point }[] } | null)?.activePayload?.[0]?.payload;
+                if (p && onPointClick) onPointClick({ key: p.key, gran, label: p.full });
+              }}
+            >
               <defs>
                 <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={LINE} stopOpacity={0.28} />

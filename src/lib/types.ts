@@ -80,6 +80,13 @@ export interface DrillSpec {
   tenureBucket?: string;
   /** Render the list in sections (e.g. one per department). */
   groupBy?: 'department';
+  /** Override the dashboard period (e.g. a single trend bucket). */
+  start?: string;
+  end?: string;
+  /** Pre-fill the search box (e.g. a termination reason). */
+  initialQuery?: string;
+  /** Initial sort for the list. */
+  sortBy?: 'months_desc' | 'months_asc';
 }
 
 export interface RiskFactor {

@@ -21,7 +21,9 @@ const orNull = (a: string[]) => (a.length ? a : null);
 export function EmployeeDrawer({ spec, params, onClose }: Props) {
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
-  useEffect(() => { setQ(''); setSelected(null); }, [spec]);
+  useEffect(() => { setQ(spec?.initialQuery ?? ''); setSelected(null); }, [spec]);
+  const start = spec?.start ?? params.start;
+  const end = spec?.end ?? params.end;
 
   useEffect(() => {
     if (!spec) return;
@@ -36,8 +38,8 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
     queryFn: async () =>
       (unwrap(
         await supabase.rpc('get_employee_list', {
-          p_start: params.start,
-          p_end: params.end,
+          p_start: start,
+          p_end: end,
           p_kind: spec!.kind,
           p_departments: orNull(params.departments),
           p_sub_departments: orNull(params.subDepartments),
@@ -53,20 +55,24 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const all = list.data ?? [];
+    let all = list.data ?? [];
+    if (spec?.sortBy) {
+      const dir = spec.sortBy === 'months_asc' ? 1 : -1;
+      all = [...all].sort((a, b) => ((a.months ?? -1) - (b.months ?? -1)) * dir);
+    }
     return s
       ? all.filter((e) =>
           [e.employee_number, e.full_name, e.work_email, e.job_title, e.department, e.sub_department, e.reporting_to, e.termination_reason]
             .some((v) => v && v.toLowerCase().includes(s)),
         )
       : all;
-  }, [list.data, q]);
+  }, [list.data, q, spec]);
 
   if (!spec) return null;
 
   const exportCsv = () =>
     downloadCsv(
-      `${spec.title.replace(/[^a-z0-9]+/gi, '_').toLowerCase()}_${params.start}_${params.end}.csv`,
+      `${spec.title.replace(/[^a-z0-9]+/gi, '_').toLowerCase()}_${start}_${end}.csv`,
       rows.map((e) => ({
         'Employee Number': e.employee_number,
         'Full Name': e.full_name,
@@ -96,7 +102,7 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
           <div className="mr-auto">
             <h2 className="text-sm font-semibold">{spec.title}</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {fmtDate(params.start)} to {fmtDate(params.end)} · {list.data ? `${rows.length} employee${rows.length === 1 ? '' : 's'}` : 'Loading...'} · click a row for details
+              {fmtDate(start)} to {fmtDate(end)} · {list.data ? `${rows.length} employee${rows.length === 1 ? '' : 's'}` : 'Loading...'} · click a row for details
             </p>
           </div>
           <label className="relative">

@@ -8,11 +8,22 @@ const AXIS = '#94a3b8';
 const GRID = 'rgba(148,163,184,0.25)';
 const PALETTE = ['#f59e0b', '#ef4444', '#8b5cf6', '#3b82f6', '#10b981', '#ec4899', '#14b8a6', '#f97316', '#6366f1', '#84cc16'];
 
-export function ReasonsChart({ data }: { data: ReasonRow[] }) {
+interface Props {
+  data: ReasonRow[];
+  /** Admin-only: click a reason to list the leavers who gave it. */
+  onSelect?: (reason: string) => void;
+}
+
+export function ReasonsChart({ data, onSelect }: Props) {
   const rows = data.slice(0, 10);
   const height = Math.max(200, rows.length * 30 + 30);
   return (
-    <Card icon={<MessageSquareText size={16} />} accent="pink" title="Top termination reasons" subtitle="Leavers in period, top 10">
+    <Card
+      icon={<MessageSquareText size={16} />}
+      accent="pink"
+      title="Top termination reasons"
+      subtitle={`Leavers in period, top 10.${onSelect ? ' Click a bar to see who.' : ''}`}
+    >
       {rows.length === 0 ? (
         <EmptyState title="No termination reasons recorded" hint="Reasons come from the icku export upload; the daily sync does not carry them." />
       ) : (
@@ -25,7 +36,17 @@ export function ReasonsChart({ data }: { data: ReasonRow[] }) {
                 tickFormatter={(v: string) => truncate(v, 26)} />
               <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'rgba(148,163,184,0.15)' }}
                 formatter={(v: number, _n, item) => [`${v} (${(item.payload as ReasonRow).share_pct}%)`, 'Leavers']} />
-              <Bar dataKey="count" name="Leavers" radius={[0, 6, 6, 0]} maxBarSize={20}>
+              <Bar
+                dataKey="count"
+                name="Leavers"
+                radius={[0, 6, 6, 0]}
+                maxBarSize={20}
+                cursor={onSelect ? 'pointer' : undefined}
+                onClick={(d: unknown) => {
+                  const row = d as { key?: string };
+                  if (onSelect && row?.key && row.key !== '(not recorded)') onSelect(row.key);
+                }}
+              >
                 {rows.map((r, i) => <Cell key={r.key} fill={PALETTE[i % PALETTE.length]} />)}
                 <LabelList dataKey="count" position="right" style={{ fill: AXIS, fontSize: 12, fontWeight: 600 }} />
               </Bar>

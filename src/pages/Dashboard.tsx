@@ -14,6 +14,26 @@ import { useAttrition, type AttritionParams } from '../hooks/useAttrition';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../components/ui/Toast';
 import type { DrillSpec } from '../lib/types';
+import { addDays, endOfMonth } from 'date-fns';
+import { fromISO, toISO } from '../lib/dates';
+import type { TrendGran } from '../components/charts/TrendChart';
+
+/** Convert a trend-chart bucket into an inclusive date range, clipped to the dashboard period. */
+function bucketRange(key: string, gran: TrendGran, range: { start: string; end: string }) {
+  let s: string;
+  let e: string;
+  if (gran === 'month') {
+    const d = fromISO(`${key}-01`)!;
+    s = toISO(d);
+    e = toISO(endOfMonth(d));
+  } else if (gran === 'week') {
+    s = key;
+    e = toISO(addDays(fromISO(key)!, 6));
+  } else {
+    s = e = key;
+  }
+  return { start: s < range.start ? range.start : s, end: e > range.end ? range.end : e };
+}
 
 export function Dashboard() {
   const { filters, range, update } = useFilters();
@@ -60,6 +80,8 @@ export function Dashboard() {
                   active: () => setDrill({ title: `Active employees: ${scope}`, kind: 'active' }),
                   resigned: () => setDrill({ title: `Resigned employees: ${scope}`, kind: 'resigned' }),
                   attrition: () => setDrill({ title: `Resigned employees: ${scope}`, kind: 'resigned' }),
+                  avg: () => setDrill({ title: `Leavers by months worked: ${scope}`, kind: 'resigned', sortBy: 'months_desc' }),
+                  median: () => setDrill({ title: `Leavers by months worked: ${scope}`, kind: 'resigned', sortBy: 'months_asc' }),
                 }
               : undefined
           }
@@ -78,7 +100,16 @@ export function Dashboard() {
             </div>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
-            <TrendChart data={d.monthly_trend} params={params} periodActive={d.kpis.active} />
+            <TrendChart
+              data={d.monthly_trend}
+              params={params}
+              periodActive={d.kpis.active}
+              onPointClick={({ key, gran, label }) => {
+                const r = bucketRange(key, gran, range);
+                if (isAdmin) setDrill({ title: `Resigned in ${label}: ${scope}`, kind: 'resigned', start: r.start, end: r.end });
+                else update({ preset: 'custom', start: r.start, end: r.end });
+              }}
+            />
             <TenureChart
               data={d.tenure_buckets}
               onSelect={isAdmin ? (b) => setDrill({ title: `Leavers with ${b} months tenure: ${scope}`, kind: 'resigned', tenureBucket: b, groupBy: 'department' }) : undefined}
@@ -103,7 +134,10 @@ export function Dashboard() {
             />
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
-            <ReasonsChart data={d.by_reason} />
+            <ReasonsChart
+              data={d.by_reason}
+              onSelect={isAdmin ? (reason) => setDrill({ title: `Left because: ${reason}`, kind: 'resigned', initialQuery: reason }) : undefined}
+            />
             <BreakdownTable
               icon={<Briefcase size={16} />}
               accent="teal"

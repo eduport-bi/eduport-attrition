@@ -20,23 +20,31 @@ const BAND: Record<string, { chip: string; bar: string }> = {
 const AXIS = '#94a3b8';
 const GRID = 'rgba(148,163,184,0.25)';
 
-function Tile({ label, value, sub, tone, icon }: { label: string; value: React.ReactNode; sub?: string; tone: string; icon: React.ReactNode }) {
+function Tile({ label, value, sub, tone, icon, onClick, active }: { label: string; value: React.ReactNode; sub?: string; tone: string; icon: React.ReactNode; onClick?: () => void; active?: boolean }) {
+  const Comp = onClick ? 'button' : 'div';
   return (
-    <div className={`card relative overflow-hidden p-4 ${tone}`}>
+    <Comp type={onClick ? 'button' : undefined} onClick={onClick}
+      className={`card relative overflow-hidden p-4 text-left ${tone} ${onClick ? 'transition hover:-translate-y-0.5 hover:shadow-md' : ''} ${active ? 'ring-2 ring-brand-500' : ''}`}>
       <div className="flex items-start justify-between">
         <div className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</div>
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-white/60 dark:bg-slate-900/40">{icon}</span>
       </div>
       <div className="mt-1 text-3xl font-semibold tabular-nums">{value}</div>
       {sub && <div className="text-[11px] text-slate-500 dark:text-slate-400">{sub}</div>}
-    </div>
+    </Comp>
   );
 }
 
-function GroupChart({ title, icon, accent, rows }: { title: string; icon: React.ReactNode; accent: 'violet' | 'emerald'; rows: RiskGroup[] }) {
+function GroupChart({ title, icon, accent, rows, onSelect, selected = [] }: {
+  title: string; icon: React.ReactNode; accent: 'violet' | 'emerald'; rows: RiskGroup[]; onSelect?: (key: string) => void; selected?: string[];
+}) {
   const data = rows.filter((r) => r.high + r.medium > 0).slice(0, 15);
+  const click = (d: unknown) => {
+    const row = d as { key?: string };
+    if (onSelect && row?.key) onSelect(row.key);
+  };
   return (
-    <Card icon={icon} accent={accent} title={title} subtitle="Red: high risk, amber: medium risk. Top 15.">
+    <Card icon={icon} accent={accent} title={title} subtitle="Red: high risk, amber: medium risk. Top 15. Click a bar to filter the list below.">
       {data.length === 0 ? (
         <EmptyState title="No medium or high risk here" />
       ) : (
@@ -48,9 +56,11 @@ function GroupChart({ title, icon, accent, rows }: { title: string; icon: React.
               <YAxis type="category" dataKey="key" width={160} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
               <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'rgba(148,163,184,0.15)' }}
                 formatter={(v: number, n: string, item) => [`${v} of ${(item.payload as RiskGroup).headcount}`, n]} />
-              <Bar dataKey="high" name="High" stackId="a" fill={BAND.High.bar} maxBarSize={18} />
-              <Bar dataKey="medium" name="Medium" stackId="a" fill={BAND.Medium.bar} radius={[0, 4, 4, 0]} maxBarSize={18}>
-                {data.map((d) => <Cell key={d.key} fill={BAND.Medium.bar} />)}
+              <Bar dataKey="high" name="High" stackId="a" maxBarSize={18} cursor={onSelect ? 'pointer' : undefined} onClick={click}>
+                {data.map((d) => <Cell key={d.key} fill={BAND.High.bar} opacity={selected.length && !selected.includes(d.key) ? 0.35 : 1} />)}
+              </Bar>
+              <Bar dataKey="medium" name="Medium" stackId="a" radius={[0, 4, 4, 0]} maxBarSize={18} cursor={onSelect ? 'pointer' : undefined} onClick={click}>
+                {data.map((d) => <Cell key={d.key} fill={BAND.Medium.bar} opacity={selected.length && !selected.includes(d.key) ? 0.35 : 1} />)}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
@@ -65,7 +75,9 @@ export function Risk() {
   const [q, setQ] = useState('');
   const [bands, setBands] = useState<string[]>(['High', 'Medium']);
   const [depts, setDepts] = useState<string[]>([]);
+  const [mgrs, setMgrs] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const [showAll, setShowAll] = useState(false);
 
   const data = useQuery<RiskData | null>({
@@ -77,6 +89,7 @@ export function Risk() {
   const d = data.data;
   const run = d?.run;
   const deptOptions = useMemo(() => [...new Set((d?.employees ?? []).map((e) => e.department ?? '(none)'))].sort(), [d]);
+  const mgrOptions = useMemo(() => [...new Set((d?.employees ?? []).map((e) => e.reporting_to ?? '(none)'))].sort(), [d]);
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -84,9 +97,10 @@ export function Risk() {
       (e) =>
         (bands.length === 0 || bands.includes(e.risk_band)) &&
         (depts.length === 0 || depts.includes(e.department ?? '(none)')) &&
+        (mgrs.length === 0 || mgrs.includes(e.reporting_to ?? '(none)')) &&
         (!s || [e.employee_number, e.full_name, e.job_title, e.department, e.reporting_to].some((v) => v && v.toLowerCase().includes(s))),
     );
-  }, [d, q, bands, depts]);
+  }, [d, q, bands, depts, mgrs]);
   const visible = showAll ? rows : rows.slice(0, 50);
 
   const exportCsv = () =>
@@ -134,10 +148,12 @@ export function Risk() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="High risk" value={high} sub={`${newlyHigh} newly high since ${d.previous_as_of ? fmtDate(d.previous_as_of) : 'last run'}`}
-          tone="bg-rose-50 dark:bg-rose-950/30" icon={<ShieldAlert size={18} className="text-rose-600" />} />
-        <Tile label="Medium risk" value={medium} sub={`of ${d.employees.length} current employees`}
-          tone="bg-amber-50 dark:bg-amber-950/30" icon={<AlertTriangle size={18} className="text-amber-600" />} />
+        <Tile label="High risk" value={high} sub={`${newlyHigh} newly high since ${d.previous_as_of ? fmtDate(d.previous_as_of) : 'last run'} · click to filter`}
+          tone="bg-rose-50 dark:bg-rose-950/30" icon={<ShieldAlert size={18} className="text-rose-600" />}
+          onClick={() => setBands(bands.length === 1 && bands[0] === 'High' ? ['High', 'Medium'] : ['High'])} active={bands.length === 1 && bands[0] === 'High'} />
+        <Tile label="Medium risk" value={medium} sub={`of ${d.employees.length} current employees · click to filter`}
+          tone="bg-amber-50 dark:bg-amber-950/30" icon={<AlertTriangle size={18} className="text-amber-600" />}
+          onClick={() => setBands(bands.length === 1 && bands[0] === 'Medium' ? ['High', 'Medium'] : ['Medium'])} active={bands.length === 1 && bands[0] === 'Medium'} />
         <Tile label="Model accuracy (AUC)" value={run.val_auc === null ? '-' : num(run.val_auc, 2)}
           sub="1.0 = perfect, 0.5 = coin toss, on held-out weeks" tone="bg-sky-50 dark:bg-sky-950/30" icon={<Target size={18} className="text-sky-600" />} />
         <Tile label="Hit rate in top 10%" value={run.val_precision_top10 === null ? '-' : `${num(run.val_precision_top10 * 100, 0)}%`}
@@ -146,8 +162,10 @@ export function Risk() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <GroupChart title="Risk by department" icon={<Building2 size={16} />} accent="violet" rows={d.by_department} />
-        <GroupChart title="Risk by manager" icon={<UserCog size={16} />} accent="emerald" rows={d.by_manager} />
+        <GroupChart title="Risk by department" icon={<Building2 size={16} />} accent="violet" rows={d.by_department}
+          selected={depts} onSelect={(k) => setDepts(toggleIn(depts, k))} />
+        <GroupChart title="Risk by manager" icon={<UserCog size={16} />} accent="emerald" rows={d.by_manager}
+          selected={mgrs} onSelect={(k) => setMgrs(toggleIn(mgrs, k))} />
       </div>
 
       <Card
@@ -159,6 +177,7 @@ export function Risk() {
           <div className="flex flex-wrap items-center gap-2">
             <MultiSelect label="" placeholder="All bands" className="w-36" options={['High', 'Medium', 'Low'].map((b) => ({ value: b }))} value={bands} onChange={setBands} />
             <MultiSelect label="" placeholder="All departments" className="w-48" options={deptOptions.map((x) => ({ value: x }))} value={depts} onChange={setDepts} />
+            <MultiSelect label="" placeholder="All managers" className="w-44" options={mgrOptions.map((x) => ({ value: x }))} value={mgrs} onChange={setMgrs} />
             <label className="relative">
               <Search size={14} className="pointer-events-none absolute left-2 top-2.5 text-slate-400" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search..." className="input w-44 py-1.5 pl-7 text-xs" />
