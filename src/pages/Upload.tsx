@@ -33,7 +33,7 @@ function SyncCard() {
   return (
     <Card
       title="HR database sync"
-      subtitle={s ? 'Employees are pulled from the icku HR database every 15 minutes. Termination reasons still come from the export upload below.' : 'Not configured yet. Run supabase/hr_source_01_connect.sql and hr_source_03_sync.sql in the Supabase SQL editor.'}
+      subtitle={s ? 'Employees are pulled from the icku HR database every day at 9:00 IST. Termination reasons still come from the export upload below.' : 'Not configured yet. Run supabase/hr_source_01_connect.sql and hr_source_03_sync.sql in the Supabase SQL editor.'}
       actions={s ? <button className="btn-primary" onClick={syncNow} disabled={busy}><DatabaseZap size={16} /> {busy ? 'Syncing...' : 'Sync now'}</button> : undefined}
     >
       {s && (

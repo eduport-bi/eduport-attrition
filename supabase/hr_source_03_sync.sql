@@ -161,7 +161,7 @@ begin
   );
 
   -- Only write an import_log row when something actually changed (keeps the
-  -- "Recent imports" list readable with a 15-minute schedule).
+  -- "Recent imports" list readable).
   if v_inserted + v_updated + v_rejected > 0 then
     insert into public.import_log (uploaded_by, file_name, rows_total, rows_inserted, rows_updated, rows_rejected, errors)
     values (auth.uid(), 'HR database sync', v_total, v_inserted, v_updated, v_rejected, v_errors);
@@ -217,11 +217,11 @@ revoke all on function public.sync_employees_from_hr() from anon, authenticated,
 grant execute on function public.sync_employees_now(), public.get_sync_status() to authenticated;
 
 -- ---------------------------------------------------------------------
--- Schedule: every 15 minutes (pg_cron runs as postgres)
+-- Schedule: daily at 09:00 IST = 03:30 UTC (pg_cron runs in UTC, as postgres)
 -- ---------------------------------------------------------------------
 create extension if not exists pg_cron;
 select cron.unschedule(jobid) from cron.job where jobname = 'hr-employee-sync';
-select cron.schedule('hr-employee-sync', '*/15 * * * *', $$select public.sync_employees_from_hr();$$);
+select cron.schedule('hr-employee-sync', '30 3 * * *', $$select public.sync_employees_from_hr();$$);
 
 -- Run once right now and show the result
 select public.sync_employees_from_hr();

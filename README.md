@@ -114,7 +114,7 @@ and set the env vars there. Then every push to `main` redeploys. Steps as origin
 
 The icku HR data is available as a read-only Postgres database (schema `da`, table
 `employee_directory`). The dashboard's Supabase project reads it directly with `postgres_fdw`
-and a `pg_cron` job copies employees into `public.employees` every 15 minutes.
+and a `pg_cron` job copies employees into `public.employees` daily at 09:00 IST (03:30 UTC).
 
 Setup (once, in the Supabase SQL editor):
 
@@ -122,7 +122,7 @@ Setup (once, in the Supabase SQL editor):
    password, run. Creates the foreign server, user mapping and the `hr_src` schema of foreign tables.
 2. `supabase/hr_source_03_sync.sql` — run as is. Creates `sync_employees_from_hr()`,
    the admin RPC `sync_employees_now()`, `get_sync_status()`, the `sync_state` table, schedules
-   the cron job `hr-employee-sync` (`*/15 * * * *`) and runs the first sync.
+   the cron job `hr-employee-sync` (`30 3 * * *`, i.e. 09:00 IST) and runs the first sync.
 
 Behaviour:
 
