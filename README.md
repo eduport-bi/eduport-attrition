@@ -73,6 +73,25 @@ npm run build                  # type-check + production build into dist/
 
 ## 4. Cloudflare Pages deployment
 
+Live site: **https://eduport-attrition.pages.dev**
+
+### Option A: deploy from this machine (current setup)
+
+The project was created with Wrangler (the Cloudflare CLI) because the GitHub app connection
+looped. Deploy any time with:
+
+```bash
+npm run deploy
+```
+
+First time on a new machine: `npx wrangler login` (approve in the browser). Env vars come from
+`.env.local` at build time, so keep that file filled in.
+
+### Option B: connect GitHub for automatic deploys (optional)
+
+In Cloudflare > Workers & Pages > eduport-attrition > Settings > Builds, connect the GitHub repo
+and set the env vars there. Then every push to `main` redeploys. Steps as originally planned:
+
 1. Push this folder to a GitHub repo.
 2. Cloudflare dashboard > *Workers & Pages* > *Create* > *Pages* > *Connect to Git* > pick the repo.
 3. Build settings
