@@ -8,6 +8,35 @@ export interface Profile {
   is_anonymous?: boolean;
 }
 
+export interface EmployeeDetail {
+  employee_number: string;
+  full_name: string | null;
+  work_email: string | null;
+  job_title: string | null;
+  department: string | null;
+  sub_department: string | null;
+  reporting_to: string | null;
+  location: string | null;
+  worker_type: string | null;
+  employment_status: string | null;
+  date_joined: string;
+  exit_date: string | null;
+  months: number | null;
+  tenure: string | null;
+  termination_type: string | null;
+  termination_reason: string | null;
+  is_leaver: boolean;
+}
+
+/** What the admin drill-down panel should list. */
+export interface DrillSpec {
+  title: string;
+  kind: 'active' | 'resigned';
+  jobTitle?: string;
+  department?: string;
+  reportingTo?: string;
+}
+
 export interface UsersData {
   admins: { user_id: string; email: string; last_sign_in_at: string | null }[];
   viewers: { email: string; allowed_departments: string[] | null; created_at: string; sessions: number; last_seen_at: string | null }[];

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { FilterBar } from '../components/filters/FilterBar';
 import { KpiCards } from '../components/KpiCards';
@@ -8,22 +8,29 @@ import { DepartmentChart } from '../components/charts/DepartmentChart';
 import { BreakdownTable } from '../components/charts/BreakdownTable';
 import { ReasonsChart } from '../components/charts/ReasonsChart';
 import { LeaverTable } from '../components/LeaverTable';
+import { EmployeeDrawer } from '../components/EmployeeDrawer';
 import { CardSkeleton, EmptyState } from '../components/ui/States';
 import { useFilters } from '../hooks/useFilters';
-import { useAttrition } from '../hooks/useAttrition';
+import { useAttrition, type AttritionParams } from '../hooks/useAttrition';
+import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../components/ui/Toast';
+import type { DrillSpec } from '../lib/types';
 
 export function Dashboard() {
   const { filters, range, update } = useFilters();
+  const { isAdmin } = useAuth();
   const toast = useToast();
-  const q = useAttrition({
+  const [drill, setDrill] = useState<DrillSpec | null>(null);
+
+  const params: AttritionParams = {
     start: range.start,
     end: range.end,
     departments: filters.departments,
     subDepartments: filters.subDepartments,
     managers: filters.managers,
     tenure: filters.tenure,
-  });
+  };
+  const q = useAttrition(params);
 
   useEffect(() => {
     if (q.error) toast.error(`Could not load metrics: ${(q.error as Error).message}`);
@@ -32,6 +39,7 @@ export function Dashboard() {
 
   const d = q.data;
   const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const scope = filters.departments.length === 1 ? filters.departments[0] : filters.departments.length ? `${filters.departments.length} departments` : 'All departments';
 
   return (
     <div className="space-y-4">
@@ -44,7 +52,19 @@ export function Dashboard() {
       )}
 
       <div className={q.isFetching ? 'opacity-70 transition' : 'transition'}>
-        <KpiCards kpis={d?.kpis} loading={q.isLoading} />
+        <KpiCards
+          kpis={d?.kpis}
+          loading={q.isLoading}
+          onClick={
+            isAdmin
+              ? {
+                  active: () => setDrill({ title: `Active employees: ${scope}`, kind: 'active' }),
+                  resigned: () => setDrill({ title: `Resigned employees: ${scope}`, kind: 'resigned' }),
+                  attrition: () => setDrill({ title: `Resigned employees: ${scope}`, kind: 'resigned' }),
+                }
+              : undefined
+          }
+        />
       </div>
 
       {q.isLoading && !d ? (
@@ -55,7 +75,7 @@ export function Dashboard() {
         <div className={`space-y-4 ${q.isFetching ? 'opacity-70 transition' : 'transition'}`}>
           {d.kpis.active === 0 && (
             <div className="card p-6">
-              <EmptyState title="No employees match these filters" hint="Widen the date range or clear a filter. If the database is empty, an admin needs to upload the HRMS export first." />
+              <EmptyState title="No employees match these filters" hint="Widen the date range or clear a filter." />
             </div>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
@@ -79,11 +99,20 @@ export function Dashboard() {
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <ReasonsChart data={d.by_reason} />
-            <BreakdownTable title="Attrition by job title" keyLabel="Job title" data={d.by_job_title} defaultMin={3} />
+            <BreakdownTable
+              title="Attrition by job title"
+              subtitle={isAdmin ? 'Click a row to see the employees.' : undefined}
+              keyLabel="Job title"
+              data={d.by_job_title}
+              defaultMin={3}
+              onSelect={isAdmin ? (jt) => setDrill({ title: `${jt}: ${scope}`, kind: 'active', jobTitle: jt }) : undefined}
+            />
           </div>
           <LeaverTable leavers={d.leavers} period={d.period} />
         </div>
       ) : null}
+
+      {isAdmin && <EmployeeDrawer spec={drill} params={params} onClose={() => setDrill(null)} />}
     </div>
   );
 }
