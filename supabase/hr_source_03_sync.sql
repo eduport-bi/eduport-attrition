@@ -79,7 +79,8 @@ begin
   update _src s
      set reporting_to = coalesce(
        (select m.full_name from _src m where m.employee_id = s.manager_employee_id and s.manager_employee_id is not null limit 1),
-       (select m.full_name from _src m where m.employee_number = s.reporting_manager_emp_no and s.reporting_manager_emp_no is not null limit 1));
+       (select m.full_name from _src m where m.employee_number = s.reporting_manager_emp_no and s.reporting_manager_emp_no is not null limit 1))
+   where true;  -- safeupdate (enabled for API sessions) rejects UPDATE without WHERE
 
   -- Reject invalid rows
   select count(*),
