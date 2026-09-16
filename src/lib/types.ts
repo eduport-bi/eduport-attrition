@@ -1,0 +1,148 @@
+export type Role = 'admin' | 'viewer';
+
+export interface Profile {
+  user_id: string | null;
+  email: string | null;
+  role: Role | null;
+  allowed_departments: string[] | null;
+}
+
+export type TenureMethod = 'calendar' | 'completed' | 'days';
+
+export interface Kpis {
+  active: number;
+  resigned: number;
+  attrition_pct: number;
+  avg_months: number | null;
+  median_months: number | null;
+}
+
+export interface TenureBucket {
+  bucket: string;
+  count: number;
+}
+
+export interface TrendPoint {
+  month: string; // YYYY-MM
+  active: number;
+  resigned: number;
+  attrition_pct: number;
+  avg_months: number | null;
+  median_months: number | null;
+}
+
+export interface BreakdownRow {
+  key: string;
+  active: number;
+  resigned: number;
+  attrition_pct: number;
+}
+
+export interface ReasonRow {
+  key: string;
+  count: number;
+  share_pct: number;
+}
+
+export interface Leaver {
+  employee_number: string;
+  full_name: string | null;
+  job_title: string | null;
+  department: string | null;
+  sub_department: string | null;
+  reporting_to: string | null;
+  date_joined: string;
+  exit_date: string;
+  months: number | null;
+  tenure: string | null;
+  termination_type: string | null;
+  termination_reason: string | null;
+}
+
+export interface AttritionResult {
+  period: { start: string; end: string };
+  tenure_method: TenureMethod;
+  kpis: Kpis;
+  tenure_buckets: TenureBucket[];
+  monthly_trend: TrendPoint[];
+  by_department: BreakdownRow[];
+  by_manager: BreakdownRow[];
+  by_reason: ReasonRow[];
+  by_job_title: BreakdownRow[];
+  leavers: Leaver[];
+}
+
+export interface FilterOptions {
+  departments: string[];
+  sub_departments: string[];
+  managers: { name: string; headcount: number }[];
+  min_date: string | null;
+  max_date: string | null;
+}
+
+export interface EmployeeRow {
+  employee_number: string;
+  full_name: string | null;
+  work_email: string | null;
+  gender: string | null;
+  location: string | null;
+  business_unit: string | null;
+  department_raw: string | null;
+  sub_department: string | null;
+  job_title: string | null;
+  reporting_to: string | null;
+  reporting_manager_emp_no: string | null;
+  worker_type: string | null;
+  time_type: string | null;
+  employment_status: string | null;
+  exit_status: string | null;
+  termination_type: string | null;
+  termination_reason: string | null;
+  resignation_note: string | null;
+  date_joined: string; // ISO YYYY-MM-DD
+  exit_date: string | null;
+  ord: number; // 1-based row index in the source file
+}
+
+export interface RejectedRow {
+  row: number;
+  employee_number: string | null;
+  reason: string;
+}
+
+export interface ImportSummary {
+  import_id: number;
+  rows_total: number;
+  rows_inserted: number;
+  rows_updated: number;
+  rows_unchanged: number;
+  rows_rejected: number;
+  errors: RejectedRow[];
+}
+
+export interface ImportLog {
+  id: number;
+  uploaded_by: string | null;
+  file_name: string | null;
+  rows_total: number;
+  rows_inserted: number;
+  rows_updated: number;
+  rows_rejected: number;
+  errors: RejectedRow[];
+  created_at: string;
+}
+
+export interface DepartmentMapping {
+  raw_name: string;
+  canonical_name: string;
+  updated_at?: string;
+}
+
+export interface AppUser {
+  user_id: string;
+  email: string;
+  role: Role | null;
+  allowed_departments: string[] | null;
+  last_sign_in_at: string | null;
+  created_at: string;
+}

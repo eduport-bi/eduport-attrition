@@ -1,0 +1,62 @@
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthProvider, useAuth } from './hooks/useAuth';
+import { ToastProvider } from './components/ui/Toast';
+import { Layout } from './components/Layout';
+import { Login } from './pages/Login';
+import { AccessPending } from './pages/AccessPending';
+import { Dashboard } from './pages/Dashboard';
+import { Upload } from './pages/Upload';
+import { Mappings } from './pages/Mappings';
+import { Users } from './pages/Users';
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+});
+
+function Splash() {
+  return (
+    <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading...</div>
+  );
+}
+
+/** Requires a signed-in user with an app_users row. */
+function RequireAccess() {
+  const { session, loading, hasAccess } = useAuth();
+  if (loading) return <Splash />;
+  if (!session) return <Navigate to="/login" replace />;
+  if (!hasAccess) return <AccessPending />;
+  return <Outlet />;
+}
+
+function RequireAdmin() {
+  const { isAdmin } = useAuth();
+  return isAdmin ? <Outlet /> : <Navigate to="/" replace />;
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route element={<RequireAccess />}>
+                <Route element={<Layout />}>
+                  <Route index element={<Dashboard />} />
+                  <Route element={<RequireAdmin />}>
+                    <Route path="/upload" element={<Upload />} />
+                    <Route path="/mappings" element={<Mappings />} />
+                    <Route path="/users" element={<Users />} />
+                  </Route>
+                </Route>
+              </Route>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </ToastProvider>
+    </QueryClientProvider>
+  );
+}
