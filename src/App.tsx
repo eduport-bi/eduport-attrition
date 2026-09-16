@@ -25,7 +25,9 @@ function RequireAccess() {
   const { session, loading, hasAccess } = useAuth();
   if (loading) return <Splash />;
   if (!session) return <Navigate to="/login" replace />;
-  if (!hasAccess) return <AccessPending />;
+  // Anonymous (viewer) sessions without a role go back to the e-mail prompt;
+  // password accounts without a role see the "Access pending" screen.
+  if (!hasAccess) return session.user.is_anonymous ? <Navigate to="/login" replace /> : <AccessPending />;
   return <Outlet />;
 }
 

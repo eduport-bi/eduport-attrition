@@ -5,6 +5,13 @@ export interface Profile {
   email: string | null;
   role: Role | null;
   allowed_departments: string[] | null;
+  is_anonymous?: boolean;
+}
+
+export interface UsersData {
+  admins: { user_id: string; email: string; last_sign_in_at: string | null }[];
+  viewers: { email: string; allowed_departments: string[] | null; created_at: string; sessions: number; last_seen_at: string | null }[];
+  pending: { user_id: string; email: string }[];
 }
 
 export type TenureMethod = 'calendar' | 'completed' | 'days';

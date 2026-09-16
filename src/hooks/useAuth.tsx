@@ -22,8 +22,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function loadProfile() {
     try {
-      const p = unwrap(await supabase.rpc('get_my_profile'));
-      setProfile(p as Profile);
+      const p = unwrap(await supabase.rpc('get_my_profile')) as Profile;
+      setProfile(p);
+      if (p.role) void supabase.rpc('touch_last_seen'); // fire-and-forget heartbeat
     } catch {
       setProfile(null);
     }

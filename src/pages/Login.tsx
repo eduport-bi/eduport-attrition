@@ -1,35 +1,47 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
+import { KeyRound, ArrowRight } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../components/ui/Toast';
 
-const GOOGLE_ENABLED = import.meta.env.VITE_ENABLE_GOOGLE_AUTH === 'true';
-
+/**
+ * Two ways in:
+ *  - Viewer: type your work e-mail. If an admin has added it on the Users page,
+ *    you're in (anonymous Supabase session + claim_viewer_access). No password.
+ *  - Admin: e-mail + password (accounts created by an admin in Supabase).
+ */
 export function Login() {
-  const { session, loading } = useAuth();
+  const { session, loading, hasAccess, refreshProfile } = useAuth();
   const toast = useToast();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'viewer' | 'admin'>('viewer');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [denied, setDenied] = useState<string | null>(null);
 
-  if (!loading && session) return <Navigate to="/" replace />;
+  if (!loading && session && hasAccess) return <Navigate to="/" replace />;
 
-  async function submit(e: FormEvent) {
+  async function viewerSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setNotice(null);
+    setDenied(null);
     try {
-      if (mode === 'signin') {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+      // Reuse an existing anonymous session if there is one, else create one.
+      let { data: { session: s } } = await supabase.auth.getSession();
+      if (!s) {
+        const { data, error } = await supabase.auth.signInAnonymously();
         if (error) throw error;
-      } else {
-        const { data, error } = await supabase.auth.signUp({ email, password });
-        if (error) throw error;
-        if (!data.session) setNotice('Check your inbox to confirm your e-mail, then sign in. An admin must then grant you access.');
+        s = data.session;
       }
+      const { error } = await supabase.rpc('claim_viewer_access', { p_email: email.trim() });
+      if (error) {
+        // Not on the allowlist: drop the anonymous session again so nothing lingers.
+        if (s?.user.is_anonymous) await supabase.auth.signOut();
+        setDenied(error.message);
+        return;
+      }
+      await refreshProfile();
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -37,12 +49,17 @@ export function Login() {
     }
   }
 
-  async function google() {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin },
-    });
-    if (error) toast.error(error.message);
+  async function adminSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw error;
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -52,38 +69,54 @@ export function Login() {
           <span className="grid h-9 w-9 place-items-center rounded-md bg-brand-600 text-sm font-bold text-white">EP</span>
           <div>
             <h1 className="text-lg font-semibold">Eduport Attrition</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{mode === 'signin' ? 'Sign in to continue' : 'Create your account'}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {mode === 'viewer' ? 'Enter your work e-mail to continue' : 'Admin sign in'}
+            </p>
           </div>
         </div>
 
-        <form onSubmit={submit} className="space-y-3">
-          <div>
-            <label className="label" htmlFor="email">Work e-mail</label>
-            <input id="email" type="email" required autoComplete="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
-          </div>
-          <div>
-            <label className="label" htmlFor="password">Password</label>
-            <input id="password" type="password" required minLength={6} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-              className="input" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </div>
-          <button type="submit" className="btn-primary w-full" disabled={busy}>
-            {busy ? 'Please wait...' : mode === 'signin' ? 'Sign in' : 'Sign up'}
-          </button>
-        </form>
-
-        {GOOGLE_ENABLED && (
-          <button type="button" onClick={google} className="btn-secondary mt-3 w-full">Continue with Google</button>
+        {mode === 'viewer' ? (
+          <form onSubmit={viewerSubmit} className="space-y-3">
+            <div>
+              <label className="label" htmlFor="email">Work e-mail</label>
+              <input id="email" type="email" required autoComplete="email" autoFocus className="input"
+                placeholder="name@eduport.app" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+            <button type="submit" className="btn-primary w-full" disabled={busy}>
+              {busy ? 'Checking...' : <>Continue <ArrowRight size={16} /></>}
+            </button>
+            {denied && (
+              <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">{denied}</p>
+            )}
+            <p className="text-center text-xs text-slate-500 dark:text-slate-400">
+              Access is granted by the BI team. No password needed.
+            </p>
+          </form>
+        ) : (
+          <form onSubmit={adminSubmit} className="space-y-3">
+            <div>
+              <label className="label" htmlFor="email">E-mail</label>
+              <input id="email" type="email" required autoComplete="username" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+            <div>
+              <label className="label" htmlFor="password">Password</label>
+              <input id="password" type="password" required autoComplete="current-password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} />
+            </div>
+            <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button>
+          </form>
         )}
 
-        {notice && <p className="mt-3 rounded-md bg-emerald-50 p-2 text-xs text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{notice}</p>}
-
-        <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
-          {mode === 'signin' ? (
-            <>No account? <button className="text-brand-600 hover:underline" onClick={() => setMode('signup')}>Sign up</button></>
+        <div className="mt-5 border-t border-slate-200 pt-3 text-center dark:border-slate-800">
+          {mode === 'viewer' ? (
+            <button className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-brand-600 dark:text-slate-400" onClick={() => setMode('admin')}>
+              <KeyRound size={12} /> Admin sign in
+            </button>
           ) : (
-            <>Already registered? <button className="text-brand-600 hover:underline" onClick={() => setMode('signin')}>Sign in</button></>
+            <button className="text-xs text-slate-500 hover:text-brand-600 dark:text-slate-400" onClick={() => setMode('viewer')}>
+              Back to viewer access
+            </button>
           )}
-        </p>
+        </div>
       </div>
     </div>
   );
