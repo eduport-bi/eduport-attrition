@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Search, X } from 'lucide-react';
 import { supabase, unwrap } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { downloadCsv } from '../lib/csv';
 import { EmptyState, Skeleton } from './ui/States';
+import { EmployeeProfile } from './EmployeeProfile';
 import type { AttritionParams } from '../hooks/useAttrition';
 import type { DrillSpec, EmployeeDetail } from '../lib/types';
 
@@ -19,7 +20,8 @@ const orNull = (a: string[]) => (a.length ? a : null);
 /** Admin-only side panel listing the employees behind a KPI or breakdown row. */
 export function EmployeeDrawer({ spec, params, onClose }: Props) {
   const [q, setQ] = useState('');
-  useEffect(() => setQ(''), [spec]);
+  const [selected, setSelected] = useState<string | null>(null);
+  useEffect(() => { setQ(''); setSelected(null); }, [spec]);
 
   useEffect(() => {
     if (!spec) return;
@@ -44,6 +46,7 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
           p_department: spec!.department ?? null,
           p_reporting_to: spec!.reportingTo ?? null,
           p_tenure_method: params.tenure,
+          p_tenure_bucket: spec!.tenureBucket ?? null,
         }),
       ) as EmployeeDetail[] | null) ?? [],
   });
@@ -93,7 +96,7 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
           <div className="mr-auto">
             <h2 className="text-sm font-semibold">{spec.title}</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {fmtDate(params.start)} to {fmtDate(params.end)} · {list.data ? `${rows.length} employee${rows.length === 1 ? '' : 's'}` : 'Loading...'} · admin view
+              {fmtDate(params.start)} to {fmtDate(params.end)} · {list.data ? `${rows.length} employee${rows.length === 1 ? '' : 's'}` : 'Loading...'} · click a row for details
             </p>
           </div>
           <label className="relative">
@@ -121,8 +124,21 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((e) => (
-                  <tr key={e.employee_number} className={`border-b border-slate-100 dark:border-slate-800/60 ${e.is_leaver ? 'bg-red-50/50 dark:bg-red-950/20' : ''}`}>
+                {rows.map((e, i) => (
+                  <Fragment key={e.employee_number}>
+                    {spec.groupBy === 'department' && (i === 0 || rows[i - 1].department !== e.department) && (
+                      <tr className="bg-slate-100 dark:bg-slate-800/80">
+                        <td colSpan={13} className="px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                          {e.department ?? '(no department)'}
+                          <span className="ml-2 font-normal text-slate-500">{rows.filter((r) => r.department === e.department).length}</span>
+                        </td>
+                      </tr>
+                    )}
+                  <tr
+                    onClick={() => setSelected(e.employee_number)}
+                    title="Click for employee details"
+                    className={`cursor-pointer border-b border-slate-100 hover:bg-brand-50 dark:border-slate-800/60 dark:hover:bg-brand-900/20 ${e.is_leaver ? 'bg-red-50/50 dark:bg-red-950/20' : ''}`}
+                  >
                     <td className="td whitespace-nowrap font-mono text-xs">{e.employee_number}</td>
                     <td className="td whitespace-nowrap font-medium">{e.full_name}</td>
                     <td className="td whitespace-nowrap text-xs">{e.work_email}</td>
@@ -141,11 +157,13 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
                     <td className="td whitespace-nowrap">{e.termination_type}</td>
                     <td className="td max-w-[16rem] truncate" title={e.termination_reason ?? ''}>{e.termination_reason}</td>
                   </tr>
+                  </Fragment>
                 ))}
               </tbody>
             </table>
           )}
         </div>
+        <EmployeeProfile employeeNumber={selected} tenure={params.tenure} onClose={() => setSelected(null)} />
       </aside>
     </div>
   );

@@ -13,19 +13,17 @@ interface Props {
   data: BreakdownRow[];
   onSelect?: (key: string) => void;
   selected?: string[];
-  /** Show a "min headcount" control (default on). */
-  minHeadcount?: boolean;
-  defaultMin?: number;
+  /** Initial sort column (default attrition_pct, descending). */
+  defaultSort?: SortKey;
 }
 
 /** Table of active / resigned / attrition % per key (manager, job title...). */
-export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, selected = [], minHeadcount = true, defaultMin = 5 }: Props) {
-  const [min, setMin] = useState(defaultMin);
-  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'attrition_pct', dir: 'desc' });
+export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, selected = [], defaultSort = 'attrition_pct' }: Props) {
+  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: defaultSort, dir: 'desc' });
   const [showAll, setShowAll] = useState(false);
 
   const rows = useMemo(() => {
-    const filtered = data.filter((r) => r.key !== '(none)' && (!minHeadcount || r.active >= min));
+    const filtered = data.filter((r) => r.key !== '(none)');
     const s = [...filtered].sort((a, b) => {
       const av = a[sort.key];
       const bv = b[sort.key];
@@ -33,7 +31,7 @@ export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, sele
       return sort.dir === 'asc' ? cmp : -cmp;
     });
     return s;
-  }, [data, min, minHeadcount, sort]);
+  }, [data, sort]);
 
   const visible = showAll ? rows : rows.slice(0, 15);
 
@@ -53,23 +51,9 @@ export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, sele
     <Card
       title={title}
       subtitle={subtitle}
-      actions={
-        minHeadcount ? (
-          <label className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            Min headcount
-            <input
-              type="number"
-              min={1}
-              value={min}
-              onChange={(e) => setMin(Math.max(1, Number(e.target.value) || 1))}
-              className="input w-16 py-1 text-xs"
-            />
-          </label>
-        ) : undefined
-      }
     >
       {rows.length === 0 ? (
-        <EmptyState title="Nothing to show" hint={minHeadcount ? 'Try lowering the minimum headcount.' : undefined} />
+        <EmptyState title="Nothing to show" />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[28rem]">

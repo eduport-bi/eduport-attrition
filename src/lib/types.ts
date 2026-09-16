@@ -28,6 +28,48 @@ export interface EmployeeDetail {
   is_leaver: boolean;
 }
 
+export interface LeaveSummary {
+  error?: string;
+  total_days: number;
+  total_requests: number;
+  approved_requests: number;
+  pending_requests: number;
+  rejected_requests: number;
+  paid_days: number;
+  unpaid_days: number;
+  days_per_month: number | null;
+  by_type: { type: string | null; days: number; requests: number }[];
+  by_year: { year: number | null; days: number }[];
+  requests: { type: string | null; from: string; to: string; days: number; status: string | null; approved: boolean | null; paid: boolean | null; half_day: boolean | null }[];
+}
+
+export interface EmployeeProfileData {
+  employee: {
+    employee_number: string;
+    full_name: string | null;
+    work_email: string | null;
+    gender: string | null;
+    location: string | null;
+    department: string | null;
+    sub_department: string | null;
+    job_title: string | null;
+    reporting_to: string | null;
+    worker_type: string | null;
+    time_type: string | null;
+    employment_status: string | null;
+    exit_status: string | null;
+    termination_type: string | null;
+    termination_reason: string | null;
+    resignation_note: string | null;
+    date_joined: string;
+    exit_date: string | null;
+    months_worked: number | null;
+    tenure: string | null;
+    is_current: boolean;
+  };
+  leave: LeaveSummary;
+}
+
 /** What the admin drill-down panel should list. */
 export interface DrillSpec {
   title: string;
@@ -35,6 +77,9 @@ export interface DrillSpec {
   jobTitle?: string;
   department?: string;
   reportingTo?: string;
+  tenureBucket?: string;
+  /** Render the list in sections (e.g. one per department). */
+  groupBy?: 'department';
 }
 
 export interface UsersData {
@@ -65,6 +110,14 @@ export interface TrendPoint {
   attrition_pct: number;
   avg_months: number | null;
   median_months: number | null;
+}
+
+export interface DailyPoint {
+  day: string; // YYYY-MM-DD
+  resigned: number;
+  active: number;
+  cum_resigned: number;
+  cum_pct: number;
 }
 
 export interface BreakdownRow {

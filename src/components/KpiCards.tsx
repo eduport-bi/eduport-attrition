@@ -13,7 +13,7 @@ interface Props {
 
 export function KpiCards({ kpis, loading, onClick = {} }: Props) {
   const items: { key: KpiKey; label: string; value: string; hint: string; accent?: boolean }[] = [
-    { key: 'active', label: 'Active (incl. resigned)', value: num(kpis?.active), hint: 'Joined on/before period end and not exited before period start' },
+    { key: 'active', label: 'Total employees', value: num(kpis?.active), hint: 'Everyone employed at any point in the period (joined on/before period end and not exited before period start)' },
     { key: 'resigned', label: 'Resigned', value: num(kpis?.resigned), hint: 'Exit date within the period' },
     { key: 'attrition', label: 'Attrition %', value: pct(kpis?.attrition_pct), hint: 'Resigned / Active x 100', accent: true },
     { key: 'avg', label: 'Avg months worked', value: num(kpis?.avg_months, 1), hint: 'Leavers only' },

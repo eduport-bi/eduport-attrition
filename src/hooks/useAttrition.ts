@@ -1,6 +1,26 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase, unwrap } from '../lib/supabase';
-import type { AttritionResult, FilterOptions, SyncState, TenureMethod } from '../lib/types';
+import type { AttritionResult, DailyPoint, FilterOptions, SyncState, TenureMethod } from '../lib/types';
+
+/** Day-wise trend; only fetched when the chart is in Day mode. */
+export function useDailyTrend(p: AttritionParams, enabled: boolean) {
+  return useQuery<DailyPoint[]>({
+    queryKey: ['daily-trend', p.start, p.end, p.departments, p.subDepartments, p.managers],
+    enabled,
+    queryFn: async () =>
+      (unwrap(
+        await supabase.rpc('get_daily_trend', {
+          p_start: p.start,
+          p_end: p.end,
+          p_departments: orNull(p.departments),
+          p_sub_departments: orNull(p.subDepartments),
+          p_managers: orNull(p.managers),
+        }),
+      ) as DailyPoint[] | null) ?? [],
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+  });
+}
 
 /** Last HR-database sync status (null until the sync has been set up). */
 export function useSyncStatus() {

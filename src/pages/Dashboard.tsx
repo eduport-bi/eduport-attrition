@@ -7,7 +7,6 @@ import { TenureChart } from '../components/charts/TenureChart';
 import { DepartmentChart } from '../components/charts/DepartmentChart';
 import { BreakdownTable } from '../components/charts/BreakdownTable';
 import { ReasonsChart } from '../components/charts/ReasonsChart';
-import { LeaverTable } from '../components/LeaverTable';
 import { EmployeeDrawer } from '../components/EmployeeDrawer';
 import { CardSkeleton, EmptyState } from '../components/ui/States';
 import { useFilters } from '../hooks/useFilters';
@@ -79,8 +78,11 @@ export function Dashboard() {
             </div>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
-            <TrendChart data={d.monthly_trend} />
-            <TenureChart data={d.tenure_buckets} />
+            <TrendChart data={d.monthly_trend} params={params} periodActive={d.kpis.active} />
+            <TenureChart
+              data={d.tenure_buckets}
+              onSelect={isAdmin ? (b) => setDrill({ title: `Leavers with ${b} months tenure: ${scope}`, kind: 'resigned', tenureBucket: b, groupBy: 'department' }) : undefined}
+            />
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <DepartmentChart
@@ -90,9 +92,10 @@ export function Dashboard() {
             />
             <BreakdownTable
               title="Attrition by manager"
-              subtitle="Reporting To. Click a row to filter."
+              subtitle="Reporting To, most resignations first. Click a row to filter."
               keyLabel="Manager"
               data={d.by_manager}
+              defaultSort="resigned"
               selected={filters.managers}
               onSelect={(m) => update({ managers: toggleIn(filters.managers, m) })}
             />
@@ -104,11 +107,10 @@ export function Dashboard() {
               subtitle={isAdmin ? 'Click a row to see the employees.' : undefined}
               keyLabel="Job title"
               data={d.by_job_title}
-              defaultMin={3}
+              defaultSort="resigned"
               onSelect={isAdmin ? (jt) => setDrill({ title: `${jt}: ${scope}`, kind: 'active', jobTitle: jt }) : undefined}
             />
           </div>
-          <LeaverTable leavers={d.leavers} period={d.period} />
         </div>
       ) : null}
 
