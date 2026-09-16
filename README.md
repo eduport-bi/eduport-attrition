@@ -91,7 +91,32 @@ npm run build                  # type-check + production build into dist/
 
 ---
 
-## 5. Monthly refresh
+## 5a. Automatic sync from the HR database (preferred)
+
+The icku HR data is available as a read-only Postgres database (schema `da`, table
+`employee_directory`). The dashboard's Supabase project reads it directly with `postgres_fdw`
+and a `pg_cron` job copies employees into `public.employees` every 15 minutes.
+
+Setup (once, in the Supabase SQL editor):
+
+1. `supabase/hr_source_01_connect.sql` — replace `<HR_DB_PASSWORD>` with the `da_reader`
+   password, run. Creates the foreign server, user mapping and the `hr_src` schema of foreign tables.
+2. `supabase/hr_source_03_sync.sql` — run as is. Creates `sync_employees_from_hr()`,
+   the admin RPC `sync_employees_now()`, `get_sync_status()`, the `sync_state` table, schedules
+   the cron job `hr-employee-sync` (`*/15 * * * *`) and runs the first sync.
+
+Behaviour:
+
+- Upsert by employee number; only changed rows are rewritten; rows without employee number or
+  joining date are rejected and logged in `import_log` (file name "HR database sync").
+- `termination_reason` and `resignation_note` are **not** in the HR directory, so the sync never
+  overwrites them. Upload the icku export occasionally to fill them.
+- The header shows "Data as of <max updated_at_ist> IST". Admins get a **Sync now** button on the
+  Upload page. Failures are recorded in `sync_state.last_error` and shown there.
+- To change the password later: `alter user mapping for postgres server hr_src options (set password '<new>');`
+- To pause: `select cron.unschedule('hr-employee-sync');`
+
+## 5b. Manual refresh (fallback)
 
 1. In icku: *Employees* > *All Employees Master Data* > export as CSV or XLSX
    (include relieved employees).

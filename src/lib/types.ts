@@ -138,6 +138,15 @@ export interface DepartmentMapping {
   updated_at?: string;
 }
 
+export interface SyncState {
+  id: number;
+  last_run_at: string | null;
+  last_success_at: string | null;
+  source_as_of_ist: string | null;
+  last_result: Record<string, unknown> | null;
+  last_error: string | null;
+}
+
 export interface AppUser {
   user_id: string;
   email: string;

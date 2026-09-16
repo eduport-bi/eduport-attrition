@@ -2,10 +2,21 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { LogOut, Moon, Sun, BarChart3, Upload, GitBranch, Users } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
+import { useSyncStatus } from '../hooks/useAttrition';
+
+function fmtIst(ts: string | null | undefined): string | null {
+  if (!ts) return null;
+  // timestamp without time zone, already in IST: format without shifting
+  const d = new Date(ts.replace(' ', 'T') + (ts.endsWith('Z') ? '' : 'Z'));
+  if (Number.isNaN(d.getTime())) return ts;
+  return d.toLocaleString('en-IN', { timeZone: 'UTC', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) + ' IST';
+}
 
 export function Layout() {
   const { profile, isAdmin, signOut } = useAuth();
   const { isDark, toggle } = useTheme();
+  const sync = useSyncStatus();
+  const asOf = fmtIst(sync.data?.source_as_of_ist);
 
   const links = [
     { to: '/', label: 'Dashboard', icon: BarChart3, admin: false },
@@ -37,6 +48,14 @@ export function Layout() {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-2">
+            {asOf && (
+              <span
+                className={`hidden whitespace-nowrap rounded-md px-2 py-1 text-xs lg:inline ${sync.data?.last_error ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-200' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-200'}`}
+                title={sync.data?.last_error ? `Last sync failed: ${sync.data.last_error}` : `Synced from HR database at ${sync.data?.last_success_at ? new Date(sync.data.last_success_at).toLocaleString() : ''}`}
+              >
+                Data as of {asOf}
+              </span>
+            )}
             <span className="hidden max-w-[14rem] truncate text-xs text-slate-500 md:inline dark:text-slate-400" title={profile?.email ?? ''}>
               {profile?.email}
               {profile?.role && <span className="ml-1 rounded bg-slate-100 px-1 py-0.5 text-[10px] uppercase dark:bg-slate-800">{profile.role}</span>}

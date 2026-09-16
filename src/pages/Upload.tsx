@@ -1,12 +1,53 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileUp, ShieldCheck } from 'lucide-react';
+import { DatabaseZap, FileUp, ShieldCheck } from 'lucide-react';
 import { supabase, unwrap } from '../lib/supabase';
 import { parseExport, type ParsedExport } from '../lib/parseExport';
 import { fmtDate } from '../lib/dates';
 import { Card, EmptyState } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
+import { useSyncStatus } from '../hooks/useAttrition';
 import type { ImportLog, ImportSummary } from '../lib/types';
+
+function SyncCard() {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const sync = useSyncStatus();
+  const [busy, setBusy] = useState(false);
+
+  async function syncNow() {
+    setBusy(true);
+    try {
+      const r = unwrap(await supabase.rpc('sync_employees_now')) as Record<string, number>;
+      toast.success(`HR sync done: ${r.rows_inserted} new, ${r.rows_updated} updated, ${r.rows_unchanged} unchanged, ${r.rows_rejected} rejected`);
+      qc.invalidateQueries();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const s = sync.data;
+  const res = (s?.last_result ?? null) as Record<string, number> | null;
+  return (
+    <Card
+      title="HR database sync"
+      subtitle={s ? 'Employees are pulled from the icku HR database every 15 minutes. Termination reasons still come from the export upload below.' : 'Not configured yet. Run supabase/hr_source_01_connect.sql and hr_source_03_sync.sql in the Supabase SQL editor.'}
+      actions={s ? <button className="btn-primary" onClick={syncNow} disabled={busy}><DatabaseZap size={16} /> {busy ? 'Syncing...' : 'Sync now'}</button> : undefined}
+    >
+      {s && (
+        <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <div><div className="text-xs text-slate-500">Source data as of (IST)</div><div className="font-medium">{s.source_as_of_ist?.replace('T', ' ').slice(0, 16) ?? '-'}</div></div>
+          <div><div className="text-xs text-slate-500">Last successful sync</div><div className="font-medium">{s.last_success_at ? new Date(s.last_success_at).toLocaleString() : '-'}</div></div>
+          <div><div className="text-xs text-slate-500">Employees in source</div><div className="font-medium tabular-nums">{res?.rows_total ?? '-'}</div></div>
+          <div><div className="text-xs text-slate-500">Last run</div><div className={`font-medium ${s.last_error ? 'text-red-600' : 'text-emerald-600'}`}>{s.last_error ? 'Failed' : 'OK'}</div></div>
+          {s.last_error && <div className="col-span-full rounded-md bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-200">{s.last_error}</div>}
+        </div>
+      )}
+    </Card>
+  );
+}
 
 export function Upload() {
   const toast = useToast();
@@ -82,7 +123,8 @@ export function Upload() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <Card title="Upload HRMS export" subtitle='icku > Employees > "All Employees Master Data" export (.csv or .xlsx). Re-uploading the full file is safe: rows are upserted by Employee Number.'>
+      <SyncCard />
+      <Card title="Upload HRMS export (fallback / termination reasons)" subtitle='icku > Employees > "All Employees Master Data" export (.csv or .xlsx). Re-uploading the full file is safe: rows are upserted by Employee Number.'>
         <label
           className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 p-8 text-center hover:border-brand-400 dark:border-slate-700"
           onDragOver={(e) => e.preventDefault()}

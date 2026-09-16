@@ -1,6 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase, unwrap } from '../lib/supabase';
-import type { AttritionResult, FilterOptions, TenureMethod } from '../lib/types';
+import type { AttritionResult, FilterOptions, SyncState, TenureMethod } from '../lib/types';
+
+/** Last HR-database sync status (null until the sync has been set up). */
+export function useSyncStatus() {
+  return useQuery<SyncState | null>({
+    queryKey: ['sync-status'],
+    queryFn: async () => {
+      const res = await supabase.rpc('get_sync_status');
+      // Function does not exist yet (sync SQL not run) -> treat as "no sync configured"
+      if (res.error) return null;
+      return (res.data as SyncState | null) ?? null;
+    },
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+}
 
 export interface AttritionParams {
   start: string;
