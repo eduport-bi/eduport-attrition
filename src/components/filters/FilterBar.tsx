@@ -14,7 +14,7 @@ const TENURE_LABELS: Record<TenureMethod, string> = {
 
 export function FilterBar() {
   const { filters, range, update, reset, isDefault } = useFilters();
-  const opts = useFilterOptions(filters.departments, filters.subDepartments);
+  const opts = useFilterOptions(filters.departments, filters.subDepartments, range);
 
   return (
     <div className="sticky top-14 z-20 -mx-4 border-b border-slate-200 bg-slate-50/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95 sm:-mx-6 sm:px-6">
@@ -38,7 +38,7 @@ export function FilterBar() {
         <MultiSelect
           className="lg:col-span-2"
           label="Manager"
-          options={(opts.data?.managers ?? []).map((m) => ({ value: m.name, hint: String(m.headcount) }))}
+          options={(opts.data?.managers ?? []).map((m) => ({ value: m.name, hint: `${m.resigned} resigned · ${m.headcount}` }))}
           value={filters.managers}
           onChange={(v) => update({ managers: v })}
           loading={opts.isLoading}

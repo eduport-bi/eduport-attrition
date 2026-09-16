@@ -1,11 +1,19 @@
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Building2 } from 'lucide-react';
 import { Card, EmptyState } from '../ui/States';
 import { truncate } from '../../lib/format';
 import type { BreakdownRow } from '../../lib/types';
 
 const AXIS = '#94a3b8';
 const GRID = 'rgba(148,163,184,0.25)';
+/** Severity colour: red >= 20%, orange >= 10%, amber >= 5%, else blue. */
+export function severityColor(pct: number): string {
+  if (pct >= 20) return '#ef4444';
+  if (pct >= 10) return '#f97316';
+  if (pct >= 5) return '#f59e0b';
+  return '#3b82f6';
+}
 
 type Metric = 'pct' | 'count';
 
@@ -26,8 +34,10 @@ export function DepartmentChart({ data, onSelect, selected }: Props) {
 
   return (
     <Card
+      icon={<Building2 size={16} />}
+      accent="violet"
       title="Attrition by department"
-      subtitle="Label: attrition % · resigned / active. Click a bar to filter."
+      subtitle="Label: attrition % · resigned / active. Red ≥ 20%, orange ≥ 10%, amber ≥ 5%. Click a bar to filter."
       actions={
         <div className="inline-flex rounded-lg border border-slate-300 text-xs dark:border-slate-700">
           {(['pct', 'count'] as Metric[]).map((m) => (
@@ -82,7 +92,7 @@ export function DepartmentChart({ data, onSelect, selected }: Props) {
                 shape={(props: unknown) => {
                   const p = props as { x: number; y: number; width: number; height: number; payload: BreakdownRow };
                   const on = selected.length === 0 || selected.includes(p.payload.key);
-                  return <rect x={p.x} y={p.y} width={Math.max(p.width, 0)} height={p.height} rx={4} fill={on ? '#5a86ff' : '#cbd5e1'} />;
+                  return <rect x={p.x} y={p.y} width={Math.max(p.width, 0)} height={p.height} rx={4} fill={on ? severityColor(p.payload.attrition_pct) : '#cbd5e1'} opacity={on ? 0.9 : 0.6} />;
                 }}
               >
                 <LabelList

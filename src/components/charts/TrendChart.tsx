@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { format, startOfWeek } from 'date-fns';
+import { TrendingUp } from 'lucide-react';
 import { Card, EmptyState, Skeleton } from '../ui/States';
 import { fmtDate, fromISO } from '../../lib/dates';
 import { useDailyTrend, type AttritionParams } from '../../hooks/useAttrition';
@@ -8,16 +9,15 @@ import type { DailyPoint, TrendPoint } from '../../lib/types';
 
 const AXIS = '#94a3b8';
 const GRID = 'rgba(148,163,184,0.2)';
-const LINE = '#3b82f6';
 
 type Gran = 'day' | 'week' | 'month';
 type Metric = 'resigned' | 'attrition_pct' | 'cum_pct' | 'active';
 
-const METRICS: { key: Metric; label: string; unit: string; hint: string }[] = [
-  { key: 'resigned', label: 'Resigned', unit: '', hint: 'Employees whose exit date falls in the bucket' },
-  { key: 'attrition_pct', label: 'Attrition %', unit: '%', hint: 'Resigned in bucket / active in bucket' },
-  { key: 'cum_pct', label: 'Cumulative attrition %', unit: '%', hint: 'Resigned so far / active in period' },
-  { key: 'active', label: 'Headcount', unit: '', hint: 'Active employees (incl. resigned) in bucket' },
+const METRICS: { key: Metric; label: string; unit: string; hint: string; color: string }[] = [
+  { key: 'resigned', label: 'Resigned', unit: '', hint: 'Employees whose exit date falls in the bucket', color: '#3b82f6' },
+  { key: 'attrition_pct', label: 'Attrition %', unit: '%', hint: 'Resigned in bucket / active in bucket', color: '#f97316' },
+  { key: 'cum_pct', label: 'Cumulative attrition %', unit: '%', hint: 'Resigned so far / active in period', color: '#8b5cf6' },
+  { key: 'active', label: 'Headcount', unit: '', hint: 'Active employees (incl. resigned) in bucket', color: '#10b981' },
 ];
 const GRANS: { key: Gran; label: string; per: string }[] = [
   { key: 'day', label: 'Daily', per: 'per day' },
@@ -107,11 +107,14 @@ export function TrendChart({ data, params, periodActive }: Props) {
 
   const m = METRICS.find((x) => x.key === metric)!;
   const g = GRANS.find((x) => x.key === gran)!;
+  const LINE = m.color;
   const loading = gran !== 'month' && daily.isLoading && !daily.data;
   const tickGap = Math.max(1, Math.ceil(points.length / 8));
 
   return (
     <Card
+      icon={<TrendingUp size={16} />}
+      accent="sky"
       title="Attrition trend"
       subtitle={`${m.label} · ${g.per} · ${fmtDate(params.start)} – ${fmtDate(params.end)}`}
       actions={

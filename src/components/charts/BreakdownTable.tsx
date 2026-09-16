@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { Card, EmptyState } from '../ui/States';
+import { Card, EmptyState, type ACCENT } from '../ui/States';
+import { severityColor } from './DepartmentChart';
+import type { ReactNode } from 'react';
 import { pct } from '../../lib/format';
 import type { BreakdownRow } from '../../lib/types';
 
@@ -15,10 +17,12 @@ interface Props {
   selected?: string[];
   /** Initial sort column (default attrition_pct, descending). */
   defaultSort?: SortKey;
+  icon?: ReactNode;
+  accent?: keyof typeof ACCENT;
 }
 
 /** Table of active / resigned / attrition % per key (manager, job title...). */
-export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, selected = [], defaultSort = 'attrition_pct' }: Props) {
+export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, selected = [], defaultSort = 'attrition_pct', icon, accent }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: defaultSort, dir: 'desc' });
   const [showAll, setShowAll] = useState(false);
 
@@ -49,6 +53,8 @@ export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, sele
 
   return (
     <Card
+      icon={icon}
+      accent={accent}
       title={title}
       subtitle={subtitle}
     >
@@ -80,7 +86,7 @@ export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, sele
                     <td className="td text-right tabular-nums">
                       <span className="inline-flex items-center gap-2">
                         <span className="hidden h-1.5 w-16 overflow-hidden rounded bg-slate-200 sm:block dark:bg-slate-800">
-                          <span className="block h-full bg-brand-500" style={{ width: `${Math.min(100, r.attrition_pct)}%` }} />
+                          <span className="block h-full" style={{ background: severityColor(r.attrition_pct), width: `${Math.min(100, r.attrition_pct)}%` }} />
                         </span>
                         {pct(r.attrition_pct)}
                       </span>

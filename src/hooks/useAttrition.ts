@@ -68,14 +68,16 @@ export function useAttrition(p: AttritionParams) {
   });
 }
 
-export function useFilterOptions(departments: string[], subDepartments: string[]) {
+export function useFilterOptions(departments: string[], subDepartments: string[], range?: { start: string; end: string }) {
   return useQuery<FilterOptions>({
-    queryKey: ['filter-options', departments, subDepartments],
+    queryKey: ['filter-options', departments, subDepartments, range?.start, range?.end],
     queryFn: async () =>
       unwrap(
         await supabase.rpc('get_filter_options', {
           p_departments: orNull(departments),
           p_sub_departments: orNull(subDepartments),
+          p_start: range?.start ?? null,
+          p_end: range?.end ?? null,
         }),
       ) as FilterOptions,
     staleTime: 5 * 60_000,

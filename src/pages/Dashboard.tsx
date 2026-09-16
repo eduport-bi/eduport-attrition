@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Briefcase, UserCog } from 'lucide-react';
 import { FilterBar } from '../components/filters/FilterBar';
 import { KpiCards } from '../components/KpiCards';
 import { TrendChart } from '../components/charts/TrendChart';
@@ -91,6 +91,8 @@ export function Dashboard() {
               onSelect={(dept) => update({ departments: toggleIn(filters.departments, dept) })}
             />
             <BreakdownTable
+              icon={<UserCog size={16} />}
+              accent="emerald"
               title="Attrition by manager"
               subtitle="Reporting To, most resignations first. Click a row to filter."
               keyLabel="Manager"
@@ -103,6 +105,8 @@ export function Dashboard() {
           <div className="grid gap-4 lg:grid-cols-2">
             <ReasonsChart data={d.by_reason} />
             <BreakdownTable
+              icon={<Briefcase size={16} />}
+              accent="teal"
               title="Attrition by job title"
               subtitle={isAdmin ? 'Click a row to see the employees.' : undefined}
               keyLabel="Job title"

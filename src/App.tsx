@@ -8,6 +8,7 @@ import { AccessPending } from './pages/AccessPending';
 import { Dashboard } from './pages/Dashboard';
 import { Upload } from './pages/Upload';
 import { Users } from './pages/Users';
+import { Risk } from './pages/Risk';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -47,6 +48,7 @@ export default function App() {
                 <Route element={<Layout />}>
                   <Route index element={<Dashboard />} />
                   <Route element={<RequireAdmin />}>
+                    <Route path="/risk" element={<Risk />} />
                     <Route path="/upload" element={<Upload />} />
                     <Route path="/users" element={<Users />} />
                   </Route>

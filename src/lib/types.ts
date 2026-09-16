@@ -82,6 +82,65 @@ export interface DrillSpec {
   groupBy?: 'department';
 }
 
+export interface RiskFactor {
+  feature: string;
+  value: number | null;
+  impact: number;
+  direction: 'up' | 'down';
+}
+
+export interface RiskEmployee {
+  employee_number: string;
+  full_name: string | null;
+  department: string | null;
+  sub_department: string | null;
+  job_title: string | null;
+  reporting_to: string | null;
+  date_joined: string;
+  risk_score: number;
+  risk_band: 'High' | 'Medium' | 'Low';
+  prev_score: number | null;
+  prev_band: string | null;
+  top_factors: RiskFactor[];
+}
+
+export interface RiskGroup {
+  key: string;
+  headcount: number;
+  high: number;
+  medium: number;
+  avg_score: number;
+}
+
+export interface RiskRun {
+  id: number;
+  as_of: string;
+  model_version: string;
+  horizon_days: number;
+  train_rows: number | null;
+  train_positives: number | null;
+  snapshots: number | null;
+  val_auc: number | null;
+  val_avg_precision: number | null;
+  val_precision_top10: number | null;
+  val_recall_top10: number | null;
+  feature_importance: { feature: string; gain: number }[] | null;
+  employees_scored: number | null;
+  high_count: number | null;
+  medium_count: number | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface RiskData {
+  run: RiskRun | null;
+  previous_as_of: string | null;
+  employees: RiskEmployee[];
+  by_department: RiskGroup[];
+  by_manager: RiskGroup[];
+  history: { as_of: string; high: number; medium: number; scored: number; auc: number | null }[];
+}
+
 export interface UsersData {
   admins: { user_id: string; email: string; last_sign_in_at: string | null }[];
   viewers: { email: string; allowed_departments: string[] | null; created_at: string; sessions: number; last_seen_at: string | null }[];
@@ -164,7 +223,7 @@ export interface AttritionResult {
 export interface FilterOptions {
   departments: string[];
   sub_departments: string[];
-  managers: { name: string; headcount: number }[];
+  managers: { name: string; headcount: number; resigned: number }[];
   min_date: string | null;
   max_date: string | null;
 }
