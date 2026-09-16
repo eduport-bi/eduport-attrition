@@ -8,7 +8,9 @@ days", scores every current employee, explains each score with SHAP, and
 writes the results to public.attrition_risk / public.attrition_model_runs.
 
 Runs on GitHub Actions (see .github/workflows/attrition-risk.yml).
-Env: SUPABASE_DB_URL = postgres connection string (session pooler URI).
+Env (either):
+  SUPABASE_DB_PASSWORD = the project's database password (preferred; no URI encoding needed)
+  SUPABASE_DB_URL      = full postgres connection string (session pooler URI)
 """
 from __future__ import annotations
 
@@ -33,9 +35,16 @@ MIN_HISTORY_DAYS = 30      # need this much attendance history before the first 
 MODEL_VERSION = "xgb-v1"
 TOP_FACTORS = 5
 
-DB_URL = os.environ.get("SUPABASE_DB_URL")
-if not DB_URL:
-    sys.exit("SUPABASE_DB_URL is not set")
+# Connection: prefer host/user/password parts (avoids URI-encoding mistakes with special characters)
+PROJECT_REF = os.environ.get("SUPABASE_PROJECT_REF", "sbdqdbgwqpndedegggxb")
+POOLER_HOST = os.environ.get("SUPABASE_DB_HOST", "aws-0-ap-northeast-1.pooler.supabase.com")
+if os.environ.get("SUPABASE_DB_PASSWORD"):
+    CONN = dict(host=POOLER_HOST, port=5432, dbname="postgres", user=f"postgres.{PROJECT_REF}",
+                password=os.environ["SUPABASE_DB_PASSWORD"].strip(), sslmode="require", connect_timeout=20)
+elif os.environ.get("SUPABASE_DB_URL"):
+    CONN = dict(conninfo=os.environ["SUPABASE_DB_URL"].strip())
+else:
+    sys.exit("Set SUPABASE_DB_PASSWORD (preferred) or SUPABASE_DB_URL")
 
 
 # --------------------------------------------------------------------------
@@ -239,7 +248,7 @@ def pretty(col: str) -> str:
 # --------------------------------------------------------------------------
 def main() -> None:
     today = pd.Timestamp(date.today())
-    with psycopg.connect(DB_URL) as conn:
+    with psycopg.connect(**CONN) as conn:
         d = load(conn)
 
     att_start = d["att"].work_date.min()
@@ -313,7 +322,7 @@ def main() -> None:
     top_imp = [{"feature": k, "gain": round(float(v), 3)} for k, v in imp.sort_values(ascending=False).head(15).items()]
 
     # Write back
-    with psycopg.connect(DB_URL) as conn, conn.cursor() as cur_:
+    with psycopg.connect(**CONN) as conn, conn.cursor() as cur_:
         cur_.execute(
             """insert into public.attrition_model_runs
                (as_of, model_version, horizon_days, train_rows, train_positives, snapshots, val_auc, val_avg_precision,

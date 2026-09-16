@@ -33,5 +33,6 @@ jobs:
 
       - name: Train model and write risk scores
         env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: python ml/train_predict.py
