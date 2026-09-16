@@ -7,7 +7,6 @@ import { Login } from './pages/Login';
 import { AccessPending } from './pages/AccessPending';
 import { Dashboard } from './pages/Dashboard';
 import { Upload } from './pages/Upload';
-import { Mappings } from './pages/Mappings';
 import { Users } from './pages/Users';
 
 const queryClient = new QueryClient({
@@ -49,7 +48,6 @@ export default function App() {
                   <Route index element={<Dashboard />} />
                   <Route element={<RequireAdmin />}>
                     <Route path="/upload" element={<Upload />} />
-                    <Route path="/mappings" element={<Mappings />} />
                     <Route path="/users" element={<Users />} />
                   </Route>
                 </Route>
