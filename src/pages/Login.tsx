@@ -65,10 +65,10 @@ export function Login() {
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       <div className="card w-full max-w-sm p-6">
-        <div className="mb-6 flex items-center gap-2">
-          <span className="grid h-9 w-9 place-items-center rounded-md bg-brand-600 text-sm font-bold text-white">EP</span>
+        <div className="mb-6 flex items-center gap-3">
+          <span className="rounded-lg bg-white p-1.5 ring-1 ring-orange-100"><img src="/logo.png" alt="Eduport" className="h-9 w-auto" /></span>
           <div>
-            <h1 className="text-lg font-semibold">Eduport Attrition</h1>
+            <h1 className="text-lg font-semibold">Attrition Dashboard</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {mode === 'viewer' ? 'Enter your work e-mail to continue' : 'Admin sign in'}
             </p>

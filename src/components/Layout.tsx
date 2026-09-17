@@ -28,11 +28,13 @@ export function Layout() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 h-14 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
+      <header className="sticky top-0 z-30 h-14 border-b border-orange-100 bg-white/95 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-ink/95">
         <div className="mx-auto flex h-full max-w-screen-2xl items-center gap-4 px-4 sm:px-6">
-          <NavLink to="/" className="flex items-center gap-2 font-semibold">
-            <span className="grid h-7 w-7 place-items-center rounded-md bg-brand-600 text-xs text-white">EP</span>
-            <span className="hidden sm:inline">Attrition</span>
+          <NavLink to="/" className="flex items-center gap-2.5" title="Eduport Attrition">
+            <span className="rounded-md bg-white px-1.5 py-0.5 ring-1 ring-orange-100 dark:ring-0">
+              <img src="/logo.png" alt="Eduport" className="h-7 w-auto" />
+            </span>
+            <span className="hidden text-sm font-semibold tracking-wide text-slate-700 sm:inline dark:text-slate-200">Attrition</span>
           </NavLink>
           <nav className="flex items-center gap-1 overflow-x-auto">
             {links.map((l) => (
