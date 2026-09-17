@@ -9,6 +9,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Upload } from './pages/Upload';
 import { Users } from './pages/Users';
 import { Risk } from './pages/Risk';
+import { Compare } from './pages/Compare';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -47,6 +48,7 @@ export default function App() {
               <Route element={<RequireAccess />}>
                 <Route element={<Layout />}>
                   <Route index element={<Dashboard />} />
+                  <Route path="/compare" element={<Compare />} />
                   <Route element={<RequireAdmin />}>
                     <Route path="/risk" element={<Risk />} />
                     <Route path="/upload" element={<Upload />} />

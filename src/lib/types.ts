@@ -148,6 +148,19 @@ export interface RiskData {
   history: { as_of: string; high: number; medium: number; scored: number; auc: number | null }[];
 }
 
+export interface GroupTrendPoint {
+  bucket: string; // YYYY-MM-DD bucket start
+  active: number;
+  resigned: number;
+  attrition_pct: number;
+}
+
+export interface GroupTrend {
+  granularity: 'month' | 'week';
+  buckets: string[];
+  groups: { key: string; total_active: number; total_resigned: number; series: GroupTrendPoint[] }[];
+}
+
 export interface UsersData {
   admins: { user_id: string; email: string; last_sign_in_at: string | null }[];
   viewers: { email: string; allowed_departments: string[] | null; created_at: string; sessions: number; last_seen_at: string | null }[];

@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { LogOut, Moon, Sun, BarChart3, Upload, Users, ShieldAlert } from 'lucide-react';
+import { LogOut, Moon, Sun, BarChart3, Upload, Users, ShieldAlert, GitCompareArrows } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import { useSyncStatus } from '../hooks/useAttrition';
@@ -20,6 +20,7 @@ export function Layout() {
 
   const links = [
     { to: '/', label: 'Dashboard', icon: BarChart3, admin: false },
+    { to: '/compare', label: 'Compare', icon: GitCompareArrows, admin: false },
     { to: '/risk', label: 'Risk', icon: ShieldAlert, admin: true },
     { to: '/upload', label: 'Upload', icon: Upload, admin: true },
     { to: '/users', label: 'Users', icon: Users, admin: true },
