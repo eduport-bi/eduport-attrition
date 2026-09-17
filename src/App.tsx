@@ -49,8 +49,8 @@ export default function App() {
                 <Route element={<Layout />}>
                   <Route index element={<Dashboard />} />
                   <Route path="/compare" element={<Compare />} />
+                  <Route path="/risk" element={<Risk />} />
                   <Route element={<RequireAdmin />}>
-                    <Route path="/risk" element={<Risk />} />
                     <Route path="/upload" element={<Upload />} />
                     <Route path="/users" element={<Users />} />
                   </Route>

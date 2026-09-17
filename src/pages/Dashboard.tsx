@@ -38,7 +38,7 @@ function bucketRange(key: string, gran: TrendGran, range: { start: string; end: 
 
 export function Dashboard() {
   const { filters, range, update } = useFilters();
-  const { isAdmin } = useAuth();
+  const { hasAccess: canDrill } = useAuth(); // every signed-in user (admin or viewer) can drill down
   const toast = useToast();
   const [drill, setDrill] = useState<DrillSpec | null>(null);
 
@@ -76,7 +76,7 @@ export function Dashboard() {
           kpis={d?.kpis}
           loading={q.isLoading}
           onClick={
-            isAdmin
+            canDrill
               ? {
                   active: () => setDrill({ title: `Active employees: ${scope}`, kind: 'active' }),
                   resigned: () => setDrill({ title: `Resigned employees: ${scope}`, kind: 'resigned' }),
@@ -107,18 +107,18 @@ export function Dashboard() {
               periodActive={d.kpis.active}
               onPointClick={({ key, gran, label }) => {
                 const r = bucketRange(key, gran, range);
-                if (isAdmin) setDrill({ title: `Resigned in ${label}: ${scope}`, kind: 'resigned', start: r.start, end: r.end });
+                if (canDrill) setDrill({ title: `Resigned in ${label}: ${scope}`, kind: 'resigned', start: r.start, end: r.end });
                 else update({ preset: 'custom', start: r.start, end: r.end });
               }}
             />
             <TenureChart
               data={d.tenure_buckets}
-              onSelect={isAdmin ? (b) => setDrill({ title: `Leavers with ${b} months tenure: ${scope}`, kind: 'resigned', tenureBucket: b, groupBy: 'department' }) : undefined}
+              onSelect={canDrill ? (b) => setDrill({ title: `Leavers with ${b} months tenure: ${scope}`, kind: 'resigned', tenureBucket: b, groupBy: 'department' }) : undefined}
             />
           </div>
           <JoinCohortChart
             params={params}
-            onSelect={isAdmin ? (c) => setDrill({
+            onSelect={canDrill ? (c) => setDrill({
               title: `Resigned in period, joined ${c.label}: ${scope}`,
               kind: 'resigned',
               joinedFrom: c.cohort,
@@ -147,23 +147,23 @@ export function Dashboard() {
           <div className="grid gap-4 lg:grid-cols-2">
             <ReasonsChart
               data={d.by_reason}
-              onSelect={isAdmin ? (reason) => setDrill({ title: `Left because: ${reason}`, kind: 'resigned', initialQuery: reason }) : undefined}
+              onSelect={canDrill ? (reason) => setDrill({ title: `Left because: ${reason}`, kind: 'resigned', initialQuery: reason }) : undefined}
             />
             <BreakdownTable
               icon={<Briefcase size={16} />}
               accent="teal"
               title="Attrition by job title"
-              subtitle={isAdmin ? 'Click a row to see the employees.' : undefined}
+              subtitle={canDrill ? 'Click a row to see the employees.' : undefined}
               keyLabel="Job title"
               data={d.by_job_title}
               defaultSort="resigned"
-              onSelect={isAdmin ? (jt) => setDrill({ title: `${jt}: ${scope}`, kind: 'active', jobTitle: jt }) : undefined}
+              onSelect={canDrill ? (jt) => setDrill({ title: `${jt}: ${scope}`, kind: 'active', jobTitle: jt }) : undefined}
             />
           </div>
         </div>
       ) : null}
 
-      {isAdmin && <EmployeeDrawer spec={drill} params={params} onClose={() => setDrill(null)} />}
+      {canDrill && <EmployeeDrawer spec={drill} params={params} onClose={() => setDrill(null)} />}
     </div>
   );
 }

@@ -203,7 +203,7 @@ export function Risk() {
         <div>
           <h1 className="flex items-center gap-2 text-lg font-semibold"><ShieldAlert size={20} className="text-rose-500" /> Resignation risk</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Predicted chance of resigning within the next {run.horizon_days} days · scored {fmtDate(run.as_of)} · model {run.model_version} · admin only
+            Predicted chance of resigning within the next {run.horizon_days} days · scored {fmtDate(run.as_of)} · model {run.model_version}
           </p>
         </div>
         <span className="rounded-md bg-amber-50 px-2.5 py-1 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">

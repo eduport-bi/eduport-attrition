@@ -21,7 +21,7 @@ export function Layout() {
   const links = [
     { to: '/', label: 'Dashboard', icon: BarChart3, admin: false },
     { to: '/compare', label: 'Compare', icon: GitCompareArrows, admin: false },
-    { to: '/risk', label: 'Risk', icon: ShieldAlert, admin: true },
+    { to: '/risk', label: 'Risk', icon: ShieldAlert, admin: false },
     { to: '/upload', label: 'Upload', icon: Upload, admin: true },
     { to: '/users', label: 'Users', icon: Users, admin: true },
   ].filter((l) => !l.admin || isAdmin);
