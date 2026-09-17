@@ -104,6 +104,11 @@ begin
     and (a.updated_at_ist < b.updated_at_ist
          or (a.updated_at_ist is not distinct from b.updated_at_ist and a.employee_id < b.employee_id));
 
+  -- Snapshot of current values for change tracking (old -> new after the upsert)
+  drop table if exists _before;
+  create temp table _before on commit drop as
+  select e.* from public.employees e where e.employee_number in (select employee_number from _src);
+
   with up as (
     insert into public.employees as e (
       employee_number, full_name, work_email, gender, location,
@@ -149,6 +154,26 @@ begin
   select count(*) filter (where inserted), count(*) filter (where not inserted)
     into v_inserted, v_updated
   from up;
+
+  -- Change tracking: field-level old -> new for updated rows, plus first appearances
+  begin
+    insert into public.employee_changes (changed_at, source, employee_number, field, old_value, new_value)
+    select now(), 'sync', b.employee_number, k, to_jsonb(b) ->> k, to_jsonb(e) ->> k
+    from _before b
+    join public.employees e on e.employee_number = b.employee_number
+    cross join unnest(array['full_name','department_raw','sub_department','job_title','reporting_to',
+                            'employment_status','exit_status','termination_type','exit_date','date_joined',
+                            'worker_type','time_type','location','work_email']) as k
+    where (to_jsonb(b) ->> k) is distinct from (to_jsonb(e) ->> k);
+
+    insert into public.employee_changes (changed_at, source, employee_number, field, old_value, new_value)
+    select now(), 'sync', s.employee_number, 'new_employee', null,
+           coalesce(s.full_name, '') || ' · ' || coalesce(s.department_raw, '') || ' · joined ' || s.date_joined::text
+    from _src s
+    where not exists (select 1 from _before b where b.employee_number = s.employee_number);
+  exception when undefined_table then
+    null;  -- employee_changes not created yet; tracking is optional
+  end;
 
   v_result := jsonb_build_object(
     'source', 'hr_src.employee_directory',

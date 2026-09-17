@@ -180,6 +180,19 @@ export interface GroupTrend {
   groups: { key: string; total_active: number; total_resigned: number; series: GroupTrendPoint[] }[];
 }
 
+export interface EmployeeChange {
+  id: number;
+  changed_at: string;
+  source: string;
+  employee_number: string;
+  full_name: string | null;
+  department: string | null;
+  job_title: string | null;
+  field: string;
+  old_value: string | null;
+  new_value: string | null;
+}
+
 export interface UsersData {
   admins: { user_id: string; email: string; last_sign_in_at: string | null }[];
   viewers: { email: string; allowed_departments: string[] | null; created_at: string; sessions: number; last_seen_at: string | null }[];
