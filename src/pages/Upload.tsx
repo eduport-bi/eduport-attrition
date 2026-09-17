@@ -1,13 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { DatabaseZap, FileUp, ShieldCheck, History } from 'lucide-react';
+import { DatabaseZap, FileUp, ShieldCheck } from 'lucide-react';
 import { supabase, unwrap } from '../lib/supabase';
 import { parseExport, type ParsedExport } from '../lib/parseExport';
 import { fmtDate } from '../lib/dates';
 import { Card, EmptyState } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import { useSyncStatus } from '../hooks/useAttrition';
-import type { EmployeeChange, ImportLog, ImportSummary } from '../lib/types';
+import type { ImportLog, ImportSummary } from '../lib/types';
 
 function SyncCard() {
   const toast = useToast();
@@ -43,104 +43,6 @@ function SyncCard() {
           <div><div className="text-xs text-slate-500">Employees in source</div><div className="font-medium tabular-nums">{res?.rows_total ?? '-'}</div></div>
           <div><div className="text-xs text-slate-500">Last run</div><div className={`font-medium ${s.last_error ? 'text-red-600' : 'text-emerald-600'}`}>{s.last_error ? 'Failed' : 'OK'}</div></div>
           {s.last_error && <div className="col-span-full rounded-md bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-200">{s.last_error}</div>}
-        </div>
-      )}
-    </Card>
-  );
-}
-
-const FIELD_LABEL: Record<string, string> = {
-  new_employee: 'New employee', full_name: 'Name', department_raw: 'Department', sub_department: 'Sub department',
-  job_title: 'Job title', reporting_to: 'Manager', employment_status: 'Employment status', exit_status: 'Exit status',
-  termination_type: 'Termination type', exit_date: 'Exit date', date_joined: 'Date joined', worker_type: 'Worker type',
-  time_type: 'Time type', location: 'Location', work_email: 'Work e-mail',
-};
-
-/** What the HR sync changed recently, field by field. */
-function RecentChanges() {
-  const [days, setDays] = useState<number>(1);
-  const since = useMemo(() => {
-    const d = new Date();
-    if (days === 1) d.setHours(0, 0, 0, 0); // today (local)
-    else d.setDate(d.getDate() - days);
-    return d.toISOString();
-  }, [days]);
-  const q = useQuery<EmployeeChange[] | null>({
-    queryKey: ['recent-changes', since],
-    queryFn: async () => {
-      const res = await supabase.rpc('get_recent_changes', { p_since: since, p_limit: 500 });
-      if (res.error) return null; // function not created yet
-      return (res.data as EmployeeChange[] | null) ?? [];
-    },
-  });
-  const rows = q.data ?? [];
-  // Group by employee so one person's several changes read as one entry
-  const grouped = useMemo(() => {
-    const m = new Map<string, EmployeeChange[]>();
-    for (const r of rows) {
-      const k = `${r.changed_at}|${r.employee_number}`;
-      m.set(k, [...(m.get(k) ?? []), r]);
-    }
-    return [...m.values()];
-  }, [rows]);
-
-  return (
-    <Card
-      icon={<History size={16} />}
-      accent="sky"
-      title="Recent changes from icku"
-      subtitle={q.data === null ? 'Not enabled yet. Run supabase/migrations/20260917110000_employee_changes.sql, then re-run hr_source_03_sync.sql.' : `${rows.length} field change${rows.length === 1 ? '' : 's'} across ${grouped.length} employee record${grouped.length === 1 ? '' : 's'}`}
-      actions={
-        <div className="inline-flex rounded-lg border border-slate-300 p-0.5 text-xs dark:border-slate-700">
-          {[[1, 'Today'], [7, '7 days'], [30, '30 days']].map(([n, label]) => (
-            <button key={n} onClick={() => setDays(n as number)}
-              className={`rounded-md px-2.5 py-1 ${days === n ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-slate-500 dark:text-slate-400'}`}>
-              {label}
-            </button>
-          ))}
-        </div>
-      }
-    >
-      {q.isLoading ? (
-        <p className="text-sm text-slate-500">Loading...</p>
-      ) : q.data === null ? null : grouped.length === 0 ? (
-        <EmptyState title="No changes in this window" hint="Changes are recorded from the next sync after the tracking table was created." />
-      ) : (
-        <div className="max-h-96 overflow-auto">
-          <table className="w-full min-w-[44rem]">
-            <thead className="sticky top-0 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-              <tr><th className="th">When</th><th className="th">Employee</th><th className="th">What changed</th></tr>
-            </thead>
-            <tbody>
-              {grouped.map((g) => (
-                <tr key={`${g[0].changed_at}|${g[0].employee_number}`} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60 align-top">
-                  <td className="td whitespace-nowrap text-xs">{new Date(g[0].changed_at).toLocaleString()}</td>
-                  <td className="td whitespace-nowrap">
-                    <div className="font-medium">{g[0].full_name ?? g[0].employee_number}</div>
-                    <div className="text-xs text-slate-500">{g[0].employee_number} · {g[0].department}</div>
-                  </td>
-                  <td className="td">
-                    <ul className="space-y-0.5">
-                      {g.map((r) => (
-                        <li key={r.id} className="text-sm">
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">{FIELD_LABEL[r.field] ?? r.field}</span>{' '}
-                          {r.field === 'new_employee' ? (
-                            <span className="text-emerald-700 dark:text-emerald-300">{r.new_value}</span>
-                          ) : (
-                            <>
-                              <span className="text-slate-400 line-through">{r.old_value ?? '(blank)'}</span>
-                              <span className="mx-1 text-slate-400">→</span>
-                              <span className={`font-medium ${r.field === 'exit_date' && r.new_value ? 'text-rose-600' : ''}`}>{r.new_value ?? '(blank)'}</span>
-                            </>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       )}
     </Card>
@@ -222,7 +124,6 @@ export function Upload() {
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       <SyncCard />
-      <RecentChanges />
       <Card title="Upload HRMS export (fallback / termination reasons)" subtitle='icku > Employees > "All Employees Master Data" export (.csv or .xlsx). Re-uploading the full file is safe: rows are upserted by Employee Number.'>
         <label
           className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 p-8 text-center hover:border-brand-400 dark:border-slate-700"
