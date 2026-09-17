@@ -148,12 +148,10 @@ export function Risk() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="High risk" value={high} sub={`${newlyHigh} newly high since ${d.previous_as_of ? fmtDate(d.previous_as_of) : 'last run'} · click to filter`}
-          tone="bg-rose-50 dark:bg-rose-950/30" icon={<ShieldAlert size={18} className="text-rose-600" />}
-          onClick={() => setBands(bands.length === 1 && bands[0] === 'High' ? ['High', 'Medium'] : ['High'])} active={bands.length === 1 && bands[0] === 'High'} />
-        <Tile label="Medium risk" value={medium} sub={`of ${d.employees.length} current employees · click to filter`}
-          tone="bg-amber-50 dark:bg-amber-950/30" icon={<AlertTriangle size={18} className="text-amber-600" />}
-          onClick={() => setBands(bands.length === 1 && bands[0] === 'Medium' ? ['High', 'Medium'] : ['Medium'])} active={bands.length === 1 && bands[0] === 'Medium'} />
+        <Tile label="High risk" value={high} sub={`${newlyHigh} newly high since ${d.previous_as_of ? fmtDate(d.previous_as_of) : 'last run'}`}
+          tone="bg-rose-50 dark:bg-rose-950/30" icon={<ShieldAlert size={18} className="text-rose-600" />} />
+        <Tile label="Medium risk" value={medium} sub={`of ${d.employees.length} current employees`}
+          tone="bg-amber-50 dark:bg-amber-950/30" icon={<AlertTriangle size={18} className="text-amber-600" />} />
         <Tile label="Model accuracy (AUC)" value={run.val_auc === null ? '-' : num(run.val_auc, 2)}
           sub="1.0 = perfect, 0.5 = coin toss, on held-out weeks" tone="bg-sky-50 dark:bg-sky-950/30" icon={<Target size={18} className="text-sky-600" />} />
         <Tile label="Hit rate in top 10%" value={run.val_precision_top10 === null ? '-' : `${num(run.val_precision_top10 * 100, 0)}%`}
