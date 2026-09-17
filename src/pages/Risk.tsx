@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Brain, Building2, Download, Search, ShieldAlert, UserCog, Target } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Brain, Building2, Download, Search, ShieldAlert, UserCog, Target, X } from 'lucide-react';
 import { supabase, unwrap } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { num } from '../lib/format';
@@ -10,7 +10,7 @@ import { Card, EmptyState, Skeleton } from '../components/ui/States';
 import { MultiSelect } from '../components/filters/MultiSelect';
 import { EmployeeProfile } from '../components/EmployeeProfile';
 import { useFilters } from '../hooks/useFilters';
-import type { RiskData, RiskGroup } from '../lib/types';
+import type { RiskData, RiskEmployee, RiskGroup } from '../lib/types';
 
 const BAND: Record<string, { chip: string; bar: string }> = {
   High: { chip: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-200', bar: '#ef4444' },
@@ -70,6 +70,69 @@ function GroupChart({ title, icon, accent, rows, onSelect, selected = [] }: {
   );
 }
 
+/** Side panel listing only the employees in one risk band. */
+function RiskListDrawer({ band, rows, onClose, onPick }: { band: string | null; rows: RiskEmployee[]; onClose: () => void; onPick: (emp: string) => void }) {
+  const [q, setQ] = useState('');
+  if (!band) return null;
+  const s = q.trim().toLowerCase();
+  const list = s ? rows.filter((e) => [e.employee_number, e.full_name, e.job_title, e.department, e.reporting_to].some((v) => v && v.toLowerCase().includes(s))) : rows;
+  const exportCsv = () =>
+    downloadCsv(`${band.toLowerCase()}_risk_employees.csv`, list.map((e) => ({
+      'Employee Number': e.employee_number, 'Full Name': e.full_name, 'Department': e.department, 'Job Title': e.job_title,
+      'Reporting To': e.reporting_to, 'Risk Score': e.risk_score, 'Risk Band': e.risk_band,
+      'Top Factors': e.top_factors.map((f) => `${f.direction === 'up' ? '+' : '-'} ${f.feature}`).join('; '),
+    })));
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <aside className="relative flex h-full w-full max-w-4xl flex-col bg-white shadow-2xl dark:bg-slate-900">
+        <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+          <div className="mr-auto">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <span className={`rounded-full px-2 py-0.5 text-xs ${BAND[band].chip}`}>{band}</span> risk employees
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{list.length} employee{list.length === 1 ? '' : 's'} · click a row for the full profile</p>
+          </div>
+          <label className="relative">
+            <Search size={14} className="pointer-events-none absolute left-2 top-2.5 text-slate-400" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search..." className="input w-44 py-1.5 pl-7 text-xs" autoFocus />
+          </label>
+          <button className="btn-secondary py-1.5 text-xs" onClick={exportCsv} disabled={!list.length}><Download size={14} /> CSV</button>
+          <button className="btn-secondary px-2 py-1.5" onClick={onClose} aria-label="Close"><X size={16} /></button>
+        </header>
+        <div className="flex-1 overflow-auto">
+          {list.length === 0 ? <EmptyState title="No employees" /> : (
+            <table className="w-full min-w-[56rem]">
+              <thead className="sticky top-0 bg-slate-50 dark:bg-slate-950">
+                <tr><th className="th">Employee</th><th className="th">Department</th><th className="th">Manager</th><th className="th">Score</th><th className="th">Why</th></tr>
+              </thead>
+              <tbody>
+                {list.map((e) => (
+                  <tr key={e.employee_number} onClick={() => onPick(e.employee_number)} className="cursor-pointer border-b border-slate-100 hover:bg-slate-50 dark:border-slate-800/60 dark:hover:bg-slate-800/60">
+                    <td className="td"><div className="font-medium">{e.full_name}</div><div className="text-xs text-slate-500">{e.employee_number} · {e.job_title}</div></td>
+                    <td className="td whitespace-nowrap">{e.department}</td>
+                    <td className="td whitespace-nowrap">{e.reporting_to}</td>
+                    <td className="td whitespace-nowrap tabular-nums font-semibold" style={{ color: BAND[e.risk_band].bar }}>{num(e.risk_score, 0)}</td>
+                    <td className="td">
+                      <div className="flex flex-wrap gap-1">
+                        {e.top_factors.slice(0, 3).map((f, i) => (
+                          <span key={i} className={`rounded-md px-1.5 py-0.5 text-[11px] ${f.direction === 'up' ? 'bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-200' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-200'}`}>
+                            {f.direction === 'up' ? '▲' : '▼'} {f.feature}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
 export function Risk() {
   const { filters } = useFilters();
   const [q, setQ] = useState('');
@@ -77,7 +140,8 @@ export function Risk() {
   const [depts, setDepts] = useState<string[]>([]);
   const [mgrs, setMgrs] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const [panel, setPanel] = useState<'High' | 'Medium' | null>(null);
+  const toggleIn =(list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const [showAll, setShowAll] = useState(false);
 
   const data = useQuery<RiskData | null>({
@@ -148,10 +212,10 @@ export function Risk() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="High risk" value={high} sub={`${newlyHigh} newly high since ${d.previous_as_of ? fmtDate(d.previous_as_of) : 'last run'}`}
-          tone="bg-rose-50 dark:bg-rose-950/30" icon={<ShieldAlert size={18} className="text-rose-600" />} />
-        <Tile label="Medium risk" value={medium} sub={`of ${d.employees.length} current employees`}
-          tone="bg-amber-50 dark:bg-amber-950/30" icon={<AlertTriangle size={18} className="text-amber-600" />} />
+        <Tile label="High risk" value={high} sub={`${newlyHigh} newly high since ${d.previous_as_of ? fmtDate(d.previous_as_of) : 'last run'} · click to list`}
+          tone="bg-rose-50 dark:bg-rose-950/30" icon={<ShieldAlert size={18} className="text-rose-600" />} onClick={() => setPanel('High')} />
+        <Tile label="Medium risk" value={medium} sub={`of ${d.employees.length} current employees · click to list`}
+          tone="bg-amber-50 dark:bg-amber-950/30" icon={<AlertTriangle size={18} className="text-amber-600" />} onClick={() => setPanel('Medium')} />
         <Tile label="Model accuracy (AUC)" value={run.val_auc === null ? '-' : num(run.val_auc, 2)}
           sub="1.0 = perfect, 0.5 = coin toss, on held-out weeks" tone="bg-sky-50 dark:bg-sky-950/30" icon={<Target size={18} className="text-sky-600" />} />
         <Tile label="Hit rate in top 10%" value={run.val_precision_top10 === null ? '-' : `${num(run.val_precision_top10 * 100, 0)}%`}
@@ -260,6 +324,7 @@ export function Risk() {
         </Card>
       )}
 
+      <RiskListDrawer band={panel} rows={d.employees.filter((e) => e.risk_band === panel)} onClose={() => setPanel(null)} onPick={setSelected} />
       <EmployeeProfile employeeNumber={selected} tenure={filters.tenure} onClose={() => setSelected(null)} />
     </div>
   );
