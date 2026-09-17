@@ -49,6 +49,8 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
           p_reporting_to: spec!.reportingTo ?? null,
           p_tenure_method: params.tenure,
           p_tenure_bucket: spec!.tenureBucket ?? null,
+          p_joined_from: spec!.joinedFrom ?? null,
+          p_joined_to: spec!.joinedTo ?? null,
         }),
       ) as EmployeeDetail[] | null) ?? [],
   });

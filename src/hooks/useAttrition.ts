@@ -1,6 +1,27 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase, unwrap } from '../lib/supabase';
-import type { AttritionResult, DailyPoint, FilterOptions, SyncState, TenureMethod } from '../lib/types';
+import type { AttritionResult, DailyPoint, FilterOptions, JoinCohorts, SyncState, TenureMethod } from '../lib/types';
+
+/** Leavers in the period grouped by the month/quarter they joined. */
+export function useJoinCohorts(p: AttritionParams, granularity: 'month' | 'quarter') {
+  return useQuery<JoinCohorts>({
+    queryKey: ['join-cohorts', p, granularity],
+    queryFn: async () =>
+      unwrap(
+        await supabase.rpc('get_join_cohorts', {
+          p_start: p.start,
+          p_end: p.end,
+          p_departments: orNull(p.departments),
+          p_sub_departments: orNull(p.subDepartments),
+          p_managers: orNull(p.managers),
+          p_granularity: granularity,
+          p_tenure_method: p.tenure,
+        }),
+      ) as JoinCohorts,
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+  });
+}
 
 /** Day-wise trend; only fetched when the chart is in Day mode. */
 export function useDailyTrend(p: AttritionParams, enabled: boolean) {

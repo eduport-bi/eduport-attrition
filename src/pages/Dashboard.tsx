@@ -7,6 +7,7 @@ import { TenureChart } from '../components/charts/TenureChart';
 import { DepartmentChart } from '../components/charts/DepartmentChart';
 import { BreakdownTable } from '../components/charts/BreakdownTable';
 import { ReasonsChart } from '../components/charts/ReasonsChart';
+import { JoinCohortChart } from '../components/charts/JoinCohortChart';
 import { EmployeeDrawer } from '../components/EmployeeDrawer';
 import { CardSkeleton, EmptyState } from '../components/ui/States';
 import { useFilters } from '../hooks/useFilters';
@@ -115,6 +116,16 @@ export function Dashboard() {
               onSelect={isAdmin ? (b) => setDrill({ title: `Leavers with ${b} months tenure: ${scope}`, kind: 'resigned', tenureBucket: b, groupBy: 'department' }) : undefined}
             />
           </div>
+          <JoinCohortChart
+            params={params}
+            onSelect={isAdmin ? (c) => setDrill({
+              title: `Resigned in period, joined ${c.label}: ${scope}`,
+              kind: 'resigned',
+              joinedFrom: c.cohort,
+              joinedTo: c.cohort_end,
+              groupBy: 'department',
+            }) : undefined}
+          />
           <div className="grid gap-4 lg:grid-cols-2">
             <DepartmentChart
               data={d.by_department}

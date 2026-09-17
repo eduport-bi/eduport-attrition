@@ -87,6 +87,25 @@ export interface DrillSpec {
   initialQuery?: string;
   /** Initial sort for the list. */
   sortBy?: 'months_desc' | 'months_asc';
+  /** Only employees who joined within this window (joining-cohort drill-down). */
+  joinedFrom?: string;
+  joinedTo?: string;
+}
+
+export interface JoinCohort {
+  cohort: string; // YYYY-MM-DD cohort start
+  label: string;
+  cohort_end: string;
+  cohort_size: number;
+  resigned: number;
+  attrition_pct: number;
+  avg_months: number | null;
+}
+
+export interface JoinCohorts {
+  granularity: 'month' | 'quarter';
+  cohorts: JoinCohort[];
+  total_resigned: number;
 }
 
 export interface RiskFactor {
