@@ -226,7 +226,7 @@ export interface EmployeeAttendanceData {
   from: string;
   to: string;
   shift_policy: string | null;
-  reference: { in_min: number | null; out_min: number | null; peers: number; late_grace_min: number; early_grace_min: number };
+  reference: { in_min: number | null; out_min: number | null; peers: number | null; source?: string; late_grace_min: number; early_grace_min: number };
   summary: AttendanceSummary;
   previous: AttendanceSummary;
   days: AttendanceDay[];

@@ -85,8 +85,10 @@ export function EmployeeAttendance({ employeeNumber }: { employeeNumber: string 
             <div><div className="text-[11px] uppercase tracking-wide text-slate-500">Avg hours / day</div><div className="font-medium">{num(d.summary.avg_hours, 2)} <span className="text-xs text-slate-500">({num(d.summary.total_hours, 0)} h total)</span></div></div>
           </div>
           <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-            Reference for late/early: {d.shift_policy ? `shift "${d.shift_policy}"` : 'all employees'} typically logs in at <strong>{hhmm(d.reference.in_min)}</strong> and out at <strong>{hhmm(d.reference.out_min)}</strong>
-            {' '}({d.reference.peers} people, last 90 days). Late = more than {d.reference.late_grace_min} min after; early = more than {d.reference.early_grace_min} min before.
+            {d.reference.source === 'peer average'
+              ? <>No official times in shift name{d.shift_policy ? ` "${d.shift_policy}"` : ''}; using what {d.reference.peers ?? 0} people on this shift typically do (last 90 days): in <strong>{hhmm(d.reference.in_min)}</strong>, out <strong>{hhmm(d.reference.out_min)}</strong>.</>
+              : <>Official shift{d.shift_policy ? ` "${d.shift_policy}"` : ''}: login by <strong>{hhmm(d.reference.in_min)}</strong>, logout after <strong>{hhmm(d.reference.out_min)}</strong>.</>}
+            {' '}Late = login {d.reference.late_grace_min > 0 ? `more than ${d.reference.late_grace_min} min ` : ''}after {hhmm(d.reference.in_min)}; early = logout {d.reference.early_grace_min > 0 ? `more than ${d.reference.early_grace_min} min ` : ''}before {hhmm(d.reference.out_min)}.
             {d.summary.lop_days ? ` LOP days this month: ${d.summary.lop_days}.` : ''}
           </p>
 

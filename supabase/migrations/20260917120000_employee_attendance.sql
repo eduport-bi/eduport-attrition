@@ -6,11 +6,25 @@
 -- Requires hr_source_01_connect.sql. Run in the SQL editor.
 -- =====================================================================
 
+-- Parse "10:00 AM-6:00 PM" style shift names into minutes since midnight.
+create or replace function public.shift_minutes(p_shift text)
+returns table (start_min int, end_min int)
+language sql immutable
+as $$
+  with m as (
+    select regexp_match(coalesce(p_shift, ''), '(\d{1,2}):(\d{2})\s*([AaPp][Mm])\s*[-–to]+\s*(\d{1,2}):(\d{2})\s*([AaPp][Mm])') as r
+  )
+  select
+    ((r[1]::int % 12) + case when upper(r[3]) = 'PM' then 12 else 0 end) * 60 + r[2]::int,
+    ((r[4]::int % 12) + case when upper(r[6]) = 'PM' then 12 else 0 end) * 60 + r[5]::int
+  from m where r is not null;
+$$;
+
 create or replace function public.get_employee_attendance(
   p_employee_number text,
   p_month           date default date_trunc('month', current_date)::date,
-  p_late_grace_min  int  default 10,
-  p_early_grace_min int  default 30
+  p_late_grace_min  int  default 0,     -- strict: any login after the shift start is late
+  p_early_grace_min int  default 0      -- strict: any logout before the shift end is early
 )
 returns jsonb
 language plpgsql security definer
@@ -23,6 +37,7 @@ declare
   v_ref_in  numeric;
   v_ref_out numeric;
   v_peers   int;
+  v_source  text := 'shift policy';
   v_days    jsonb;
   v_sum     jsonb;
   v_prev    jsonb;
@@ -32,24 +47,30 @@ begin
   end if;
 
   begin
-    -- Shift reference from peers on the same shift policy (last 90 days)
     select shift_policy into v_shift
     from hr_src.employee_directory
     where employee_number = p_employee_number or employee_number_key = p_employee_number
     limit 1;
 
-    select percentile_cont(0.5) within group (order by a.check_in_min),
-           percentile_cont(0.5) within group (order by a.check_out_min),
-           count(distinct a.employee_number)
-      into v_ref_in, v_ref_out, v_peers
-    from hr_src.attendance_day a
-    join hr_src.employee_directory d
-      on d.employee_number = a.employee_number
-    where (v_shift is null or d.shift_policy = v_shift)
-      and a.work_date >= current_date - 90
-      and coalesce(a.has_attendance_record, false)
-      and not coalesce(a.is_voided, false)
-      and a.check_in_min is not null;
+    -- Official times from the shift policy name, e.g. "10:00 AM-6:00 PM"
+    select start_min, end_min into v_ref_in, v_ref_out from public.shift_minutes(v_shift);
+
+    -- Fallback: typical times of peers on the same shift policy (last 90 days)
+    if v_ref_in is null then
+      v_source := 'peer average';
+      select percentile_cont(0.5) within group (order by a.check_in_min),
+             percentile_cont(0.5) within group (order by a.check_out_min),
+             count(distinct a.employee_number)
+        into v_ref_in, v_ref_out, v_peers
+      from hr_src.attendance_day a
+      join hr_src.employee_directory d
+        on d.employee_number = a.employee_number
+      where (v_shift is null or d.shift_policy = v_shift)
+        and a.work_date >= current_date - 90
+        and coalesce(a.has_attendance_record, false)
+        and not coalesce(a.is_voided, false)
+        and a.check_in_min is not null;
+    end if;
 
     -- Day rows for the month
     with days as (
@@ -115,7 +136,7 @@ begin
     'from', v_start, 'to', v_end,
     'shift_policy', v_shift,
     'reference', jsonb_build_object('in_min', round(v_ref_in::numeric, 0), 'out_min', round(v_ref_out::numeric, 0), 'peers', v_peers,
-                                    'late_grace_min', p_late_grace_min, 'early_grace_min', p_early_grace_min),
+                                    'source', v_source, 'late_grace_min', p_late_grace_min, 'early_grace_min', p_early_grace_min),
     'summary', v_sum,
     'previous', v_prev,
     'days', v_days
