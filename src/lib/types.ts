@@ -193,6 +193,45 @@ export interface EmployeeChange {
   new_value: string | null;
 }
 
+export interface AttendanceDay {
+  date: string;
+  status: string | null;
+  in_min: number | null;
+  out_min: number | null;
+  hours: number | null;
+  has_record: boolean;
+  missed_checkout: boolean;
+  lop_days: number;
+  late: boolean;
+  early: boolean;
+  weekend: boolean;
+}
+
+export interface AttendanceSummary {
+  days_present: number;
+  days_absent?: number;
+  late_logins: number;
+  early_logouts: number;
+  missed_checkouts: number;
+  lop_days?: number;
+  avg_in_min?: number | null;
+  avg_out_min?: number | null;
+  avg_hours: number | null;
+  total_hours?: number;
+}
+
+export interface EmployeeAttendanceData {
+  error?: string;
+  month: string;
+  from: string;
+  to: string;
+  shift_policy: string | null;
+  reference: { in_min: number | null; out_min: number | null; peers: number; late_grace_min: number; early_grace_min: number };
+  summary: AttendanceSummary;
+  previous: AttendanceSummary;
+  days: AttendanceDay[];
+}
+
 export interface UsersData {
   admins: { user_id: string; email: string; last_sign_in_at: string | null }[];
   viewers: { email: string; allowed_departments: string[] | null; created_at: string; sessions: number; last_seen_at: string | null }[];

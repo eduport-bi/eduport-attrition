@@ -6,6 +6,7 @@ import { supabase, unwrap } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { num } from '../lib/format';
 import { EmptyState, Skeleton } from './ui/States';
+import { EmployeeAttendance } from './EmployeeAttendance';
 import type { EmployeeProfileData, TenureMethod } from '../lib/types';
 
 interface Props {
@@ -230,6 +231,8 @@ export function EmployeeProfile({ employeeNumber, tenure, onClose }: Props) {
                 )}
               </section>
             </div>
+
+            <EmployeeAttendance employeeNumber={employeeNumber} />
           </div>
         )}
       </div>
