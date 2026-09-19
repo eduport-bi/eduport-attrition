@@ -8,6 +8,7 @@ import { DepartmentChart } from '../components/charts/DepartmentChart';
 import { BreakdownTable } from '../components/charts/BreakdownTable';
 import { ReasonsChart } from '../components/charts/ReasonsChart';
 import { JoinCohortChart } from '../components/charts/JoinCohortChart';
+import { ExitTypeChart } from '../components/charts/ExitTypeChart';
 import { EmployeeDrawer } from '../components/EmployeeDrawer';
 import { CardSkeleton, EmptyState } from '../components/ui/States';
 import { useFilters } from '../hooks/useFilters';
@@ -145,10 +146,21 @@ export function Dashboard() {
             />
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
+            <ExitTypeChart
+              leavers={d.leavers}
+              onSelect={canDrill ? (type) => setDrill({
+                title: `${type ?? 'Exit type not recorded'}: ${scope}`,
+                kind: 'resigned',
+                terminationType: type,
+                groupBy: 'department',
+              }) : undefined}
+            />
             <ReasonsChart
               data={d.by_reason}
               onSelect={canDrill ? (reason) => setDrill({ title: `Left because: ${reason}`, kind: 'resigned', initialQuery: reason }) : undefined}
             />
+          </div>
+          <div className="grid gap-4">
             <BreakdownTable
               icon={<Briefcase size={16} />}
               accent="teal"

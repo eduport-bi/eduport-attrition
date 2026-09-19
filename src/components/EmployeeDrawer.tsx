@@ -58,6 +58,13 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     let all = list.data ?? [];
+    if (spec && spec.terminationType !== undefined) {
+      const want = spec.terminationType;
+      all = all.filter((e) => {
+        const t = (e.termination_type ?? '').trim();
+        return want === null ? t === '' : t === want;
+      });
+    }
     if (spec?.sortBy) {
       const dir = spec.sortBy === 'months_asc' ? 1 : -1;
       all = [...all].sort((a, b) => ((a.months ?? -1) - (b.months ?? -1)) * dir);

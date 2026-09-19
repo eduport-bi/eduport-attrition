@@ -90,6 +90,8 @@ export interface DrillSpec {
   /** Only employees who joined within this window (joining-cohort drill-down). */
   joinedFrom?: string;
   joinedTo?: string;
+  /** Filter by exit type (applied client-side). null = not recorded; undefined = no filter. */
+  terminationType?: string | null;
 }
 
 export interface JoinCohort {
