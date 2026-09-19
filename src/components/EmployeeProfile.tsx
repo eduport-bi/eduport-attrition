@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { Briefcase, CalendarCheck, CalendarX, Clock, Mail, MapPin, Users, X, Palmtree, BadgeCheck, Hourglass } from 'lucide-react';
@@ -68,6 +69,7 @@ export function EmployeeProfile({ employeeNumber, tenure, onClose }: Props) {
   const pie = (l?.by_type ?? []).map((t, i) => ({ name: t.type ?? 'Unspecified', value: t.days, color: PALETTE[i % PALETTE.length] }));
 
   return (
+    createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px] animate-fade-in" onClick={onClose} />
       <div className="relative max-h-full w-full max-w-4xl overflow-auto rounded-3xl bg-white shadow-2xl ring-1 ring-black/5 animate-scale-in dark:bg-slate-900 dark:ring-white/10">
@@ -236,6 +238,7 @@ export function EmployeeProfile({ employeeNumber, tenure, onClose }: Props) {
           </div>
         )}
       </div>
-    </div>
-  );
+    </div>,
+    document.body,
+  ));
 }

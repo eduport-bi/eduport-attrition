@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Search, X } from 'lucide-react';
 import { supabase, unwrap } from '../lib/supabase';
@@ -104,6 +105,7 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
     );
 
   return (
+    createPortal(
     <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] animate-fade-in" onClick={onClose} />
       <aside className="relative flex h-full w-full max-w-5xl flex-col bg-white shadow-2xl animate-slide-in-right lg:rounded-l-3xl dark:bg-slate-900">
@@ -180,6 +182,7 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
         </div>
         <EmployeeProfile employeeNumber={selected} tenure={params.tenure} onClose={() => setSelected(null)} />
       </aside>
-    </div>
-  );
+    </div>,
+    document.body,
+  ));
 }

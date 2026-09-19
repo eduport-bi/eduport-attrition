@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Brain, Building2, Download, Search, ShieldAlert, UserCog, Target, X } from 'lucide-react';
@@ -83,6 +84,7 @@ function RiskListDrawer({ band, rows, onClose, onPick }: { band: string | null; 
       'Top Factors': e.top_factors.map((f) => `${f.direction === 'up' ? '+' : '-'} ${f.feature}`).join('; '),
     })));
   return (
+    createPortal(
     <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] animate-fade-in" onClick={onClose} />
       <aside className="relative flex h-full w-full max-w-4xl flex-col bg-white shadow-2xl animate-slide-in-right lg:rounded-l-3xl dark:bg-slate-900">
@@ -129,7 +131,7 @@ function RiskListDrawer({ band, rows, onClose, onPick }: { band: string | null; 
           )}
         </div>
       </aside>
-    </div>
+    </div>, document.body)
   );
 }
 
