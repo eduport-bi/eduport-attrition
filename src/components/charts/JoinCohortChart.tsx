@@ -73,7 +73,7 @@ export function JoinCohortChart({ params, onSelect }: Props) {
                 }}
               />
               <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar yAxisId="left" dataKey="resigned" name="Resigned" radius={[4, 4, 0, 0]} maxBarSize={36}
+              <Bar yAxisId="left" dataKey="resigned" name="Resigned" fill="#14b8a6" radius={[4, 4, 0, 0]} maxBarSize={36}
                 cursor={onSelect ? 'pointer' : undefined}
                 onClick={(x: unknown) => { const c = x as JoinCohort; if (onSelect && c?.cohort) onSelect(c); }}>
                 {rows.map((c) => <Cell key={c.cohort} fill={top && c.cohort === top.cohort ? '#ef4444' : '#14b8a6'} />)}

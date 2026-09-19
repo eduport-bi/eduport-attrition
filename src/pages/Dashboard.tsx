@@ -130,7 +130,7 @@ export function Dashboard() {
               }) : undefined}
             />
           </div>
-          <div className="xl:col-span-6">
+          <div className="xl:col-span-12">
             <JoinCohortChart
               params={params}
               onSelect={canDrill ? (c) => setDrill({
@@ -148,7 +148,14 @@ export function Dashboard() {
               onSelect={canDrill ? (reason) => setDrill({ title: `Left because: ${reason}`, kind: 'resigned', initialQuery: reason }) : undefined}
             />
           </div>
-          <div className="xl:col-span-4">
+          <div className="xl:col-span-6">
+            <DepartmentChart
+              data={d.by_department}
+              selected={filters.departments}
+              onSelect={(dept) => update({ departments: toggleIn(filters.departments, dept) })}
+            />
+          </div>
+          <div className="xl:col-span-6">
             <BreakdownTable
               icon={<UserCog size={16} />}
               accent="emerald"
@@ -161,14 +168,7 @@ export function Dashboard() {
               onSelect={(m) => update({ managers: toggleIn(filters.managers, m) })}
             />
           </div>
-          <div className="xl:col-span-4">
-            <DepartmentChart
-              data={d.by_department}
-              selected={filters.departments}
-              onSelect={(dept) => update({ departments: toggleIn(filters.departments, dept) })}
-            />
-          </div>
-          <div className="xl:col-span-4">
+          <div className="xl:col-span-6">
             <BreakdownTable
               icon={<Briefcase size={16} />}
               accent="teal"
