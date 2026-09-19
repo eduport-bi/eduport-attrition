@@ -46,15 +46,15 @@ export function ExitTypeChart({ leavers, onSelect }: Props) {
       {total === 0 ? (
         <EmptyState title="No leavers in range" />
       ) : (
-        <div className="h-72">
+        <div className="h-56">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
               <Pie
                 data={data}
                 dataKey="value"
                 nameKey="name"
-                innerRadius={62}
-                outerRadius={100}
+                innerRadius={46}
+                outerRadius={78}
                 paddingAngle={2}
                 stroke="none"
                 cursor={onSelect ? 'pointer' : undefined}
@@ -62,17 +62,16 @@ export function ExitTypeChart({ leavers, onSelect }: Props) {
                   const s = d as { name?: string };
                   if (onSelect && s?.name) onSelect(s.name === NOT_RECORDED ? null : s.name);
                 }}
-                label={({ name, value, percent }) => `${name}: ${value} (${Math.round((percent ?? 0) * 100)}%)`}
-                labelLine={{ stroke: '#94a3b8' }}
+                label={false}
                 isAnimationActive={false}
               >
                 {data.map((d) => <Cell key={d.name} fill={d.color} />)}
               </Pie>
               <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }}
                 formatter={(v: number, n: string) => [`${v} of ${total} (${((v / total) * 100).toFixed(1)}%)`, n]} />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <text x="50%" y="47%" textAnchor="middle" className="fill-slate-800 text-2xl font-semibold dark:fill-slate-100">{total}</text>
-              <text x="50%" y="57%" textAnchor="middle" className="fill-slate-400 text-[11px]">leavers</text>
+              <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v: string) => { const d = data.find((x) => x.name === v); return d ? `${v} ${d.value} (${Math.round((d.value / total) * 100)}%)` : v; }} />
+              <text x="50%" y="44%" textAnchor="middle" className="fill-slate-800 text-xl font-semibold dark:fill-slate-100">{total}</text>
+              <text x="50%" y="54%" textAnchor="middle" className="fill-slate-400 text-[11px]">leavers</text>
             </PieChart>
           </ResponsiveContainer>
         </div>

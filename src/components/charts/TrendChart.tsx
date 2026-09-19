@@ -141,13 +141,13 @@ export function TrendChart({ data, params, periodActive, onPointClick }: Props) 
       }
     >
       {loading ? (
-        <Skeleton className="h-72 w-full" />
+        <Skeleton className="h-56 w-full" />
       ) : gran !== 'month' && daily.isError ? (
         <EmptyState title="Could not load day-wise data" hint={(daily.error as Error).message} />
       ) : points.length === 0 ? (
         <EmptyState title="Nothing in this period" />
       ) : (
-        <div className="h-72">
+        <div className="h-56">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart
               data={points}

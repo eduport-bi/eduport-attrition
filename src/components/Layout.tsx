@@ -41,17 +41,17 @@ export function Layout() {
   const title = PAGE_TITLES[location.pathname] ?? 'Dashboard';
 
   const sidebar = (
-    <aside className="flex h-full w-64 flex-col p-4">
-      <NavLink to="/" className="mb-6 flex items-center gap-2.5 px-2" onClick={() => setOpen(false)}>
-        <span className="rounded-lg bg-white p-1.5 shadow-soft"><img src="/logo.png" alt="Eduport" className="h-7 w-auto" /></span>
-        <span className="text-sm font-semibold tracking-wide text-slate-700 dark:text-slate-200">Attrition</span>
+    <aside className="flex h-full w-48 flex-col p-3">
+      <NavLink to="/" className="mb-4 flex items-center gap-2 px-1" onClick={() => setOpen(false)}>
+        <span className="rounded-lg bg-white p-1.5 shadow-soft"><img src="/logo.png" alt="Eduport" className="h-6 w-auto" /></span>
+        <span className="text-xs font-semibold tracking-wide text-slate-700 dark:text-slate-200">Attrition</span>
       </NavLink>
 
       <nav className="flex flex-col gap-1">
         {links.map((l) => (
           <NavLink key={l.to} to={l.to} end={l.to === '/'} onClick={() => setOpen(false)}
             className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}>
-            <l.icon size={18} /> {l.label}
+            <l.icon size={16} /> {l.label}
           </NavLink>
         ))}
       </nav>
@@ -97,17 +97,17 @@ export function Layout() {
       )}
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 h-16 backdrop-blur">
-          <div className="flex h-full items-center gap-3 px-4 sm:px-6">
+        <header className="sticky top-0 z-30 h-12 backdrop-blur">
+          <div className="flex h-full items-center gap-3 px-3 sm:px-4">
             <button className="btn-secondary px-2 lg:hidden" onClick={() => setOpen(true)} aria-label="Menu"><Menu size={18} /></button>
-            <h1 className="hidden text-base font-semibold sm:block">{title}</h1>
+            <h1 className="hidden text-sm font-semibold sm:block">{title}</h1>
             <div className="flex flex-1 justify-center px-2"><QuickSearch /></div>
             <div className="hidden items-center gap-2 md:flex">
               <span className="rounded-full bg-white/70 px-3 py-1.5 text-xs text-slate-600 shadow-soft dark:bg-slate-800/70 dark:text-slate-300">{new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
             </div>
           </div>
         </header>
-        <main className="px-4 pb-10 sm:px-6">
+        <main className="px-3 pb-8 sm:px-4">
           <div key={location.pathname} className="animate-fade-up">
             <Outlet />
           </div>

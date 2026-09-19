@@ -29,7 +29,7 @@ export function DepartmentChart({ data, onSelect, selected }: Props) {
   const rows = [...data.filter((d) => d.key !== '(none)')].sort((a, b) =>
     metric === 'pct' ? b.attrition_pct - a.attrition_pct || b.resigned - a.resigned : b.resigned - a.resigned || b.attrition_pct - a.attrition_pct,
   );
-  const height = Math.max(240, rows.length * 30 + 40);
+  const height = Math.max(200, rows.length * 24 + 30);
   const label = (r: BreakdownRow) => `${r.attrition_pct.toFixed(2)}%  ·  ${r.resigned} / ${r.active}`;
 
   return (
@@ -82,7 +82,7 @@ export function DepartmentChart({ data, onSelect, selected }: Props) {
                 dataKey={metric === 'pct' ? 'attrition_pct' : 'resigned'}
                 name={metric === 'pct' ? 'Attrition %' : 'Resigned'}
                 radius={[0, 4, 4, 0]}
-                maxBarSize={20}
+                maxBarSize={14}
                 cursor="pointer"
                 onClick={(d: unknown) => {
                   const row = d as { key?: string };

@@ -17,7 +17,7 @@ export function FilterBar() {
   const opts = useFilterOptions(filters.departments, filters.subDepartments, range);
 
   return (
-    <div className="card sticky top-[4.5rem] z-20 px-4 py-3 sm:px-5">
+    <div className="card sticky top-[3.25rem] z-20 px-3 py-2 sm:px-4">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-12">
         <MultiSelect
           className="lg:col-span-3"

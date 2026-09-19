@@ -30,7 +30,7 @@ export function KpiCards({ kpis, loading, onClick = {} }: Props) {
     { key: 'median', label: 'Median months worked', value: num(kpis?.median_months, 1), icon: <Hourglass size={18} />, hint: 'Leavers only', sub: 'leavers' },
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+    <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
       {items.map((it) => {
         const s = STYLE[it.key];
         const handler = onClick[it.key];
@@ -39,19 +39,19 @@ export function KpiCards({ kpis, loading, onClick = {} }: Props) {
             <div className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-gradient-to-br ${s.glow} to-transparent`} />
             <div className="flex items-start justify-between gap-2">
               <div className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{it.label}</div>
-              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${s.badge}`}>{it.icon}</span>
+              <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${s.badge}`}>{it.icon}</span>
             </div>
             {loading && !kpis ? (
               <Skeleton className="mt-2 h-8 w-20" />
             ) : (
-              <div className={`mt-1 text-3xl font-semibold tabular-nums ${s.value}`}>{it.value}</div>
+              <div className={`mt-0.5 text-2xl font-semibold tabular-nums ${s.value}`}>{it.value}</div>
             )}
             <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-400">
               {handler ? <><MousePointerClick size={11} /> Click to list employees</> : it.sub}
             </div>
           </>
         );
-        const base = `card relative overflow-hidden p-4 text-left transition ${s.ring}`;
+        const base = `card relative overflow-hidden p-3 text-left transition ${s.ring}`;
         return handler ? (
           <button key={it.key} type="button" onClick={handler} title={`${it.hint}. Click to see the employees.`}
             className={`${base} hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-brand-500/40`}>

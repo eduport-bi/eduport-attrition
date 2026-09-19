@@ -33,7 +33,7 @@ export function TenureChart({ data, onSelect }: Props) {
       {total === 0 ? (
         <EmptyState title="No leavers in range" />
       ) : (
-        <div className="h-72">
+        <div className="h-56">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 16, right: 8, left: -12, bottom: 0 }}>
               <CartesianGrid stroke={GRID} vertical={false} />

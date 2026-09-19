@@ -16,7 +16,7 @@ interface Props {
 
 export function ReasonsChart({ data, onSelect }: Props) {
   const rows = data.slice(0, 10);
-  const height = Math.max(200, rows.length * 30 + 30);
+  const height = Math.max(180, rows.length * 26 + 24);
   return (
     <Card
       icon={<MessageSquareText size={16} />}

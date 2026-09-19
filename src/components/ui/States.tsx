@@ -48,14 +48,14 @@ export function Card({ title, subtitle, actions, children, className = '', icon,
   accent?: keyof typeof ACCENT;
 }) {
   return (
-    <section className={`card p-4 ${className}`}>
+    <section className={`card p-3 ${className}`}>
       {(title || actions) && (
-        <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <header className="mb-2 flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-start gap-2.5">
-            {icon && <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${ACCENT[accent]}`}>{icon}</span>}
+            {icon && <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${ACCENT[accent]}`}>{icon}</span>}
             <div>
-              {title && <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</h2>}
-              {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
+              {title && <h2 className="text-[13px] font-semibold leading-tight text-slate-800 dark:text-slate-100">{title}</h2>}
+              {subtitle && <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">{subtitle}</p>}
             </div>
           </div>
           {actions}

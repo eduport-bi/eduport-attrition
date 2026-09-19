@@ -46,13 +46,13 @@ export function JoinCohortChart({ params, onSelect }: Props) {
       }
     >
       {q.isLoading && !d ? (
-        <Skeleton className="h-72 w-full" />
+        <Skeleton className="h-56 w-full" />
       ) : q.isError ? (
         <EmptyState title="Could not load" hint={(q.error as Error).message} />
       ) : rows.length === 0 ? (
         <EmptyState title="No leavers in range" />
       ) : (
-        <div className="h-72">
+        <div className="h-56">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={rows} margin={{ top: 16, right: 8, left: -12, bottom: 0 }}>
               <CartesianGrid stroke={GRID} vertical={false} />
