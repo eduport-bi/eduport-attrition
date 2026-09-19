@@ -55,6 +55,7 @@ export function DepartmentChart({ data, onSelect, selected }: Props) {
       {rows.length === 0 ? (
         <EmptyState title="No departments in scope" />
       ) : (
+        <div className="max-h-[18rem] overflow-y-auto">
         <div style={{ height }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 130, left: 8, bottom: 0 }}>
@@ -112,6 +113,7 @@ export function DepartmentChart({ data, onSelect, selected }: Props) {
               </Bar>
             </BarChart>
           </ResponsiveContainer>
+        </div>
         </div>
       )}
     </Card>

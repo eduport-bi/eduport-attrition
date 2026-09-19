@@ -48,7 +48,7 @@ export function Card({ title, subtitle, actions, children, className = '', icon,
   accent?: keyof typeof ACCENT;
 }) {
   return (
-    <section className={`card p-3 ${className}`}>
+    <section className={`card flex h-full flex-col p-3 ${className}`}>
       {(title || actions) && (
         <header className="mb-2 flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-start gap-2.5">

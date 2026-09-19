@@ -143,10 +143,9 @@ export function Dashboard() {
             />
           </div>
           <div className="xl:col-span-6">
-            <DepartmentChart
-              data={d.by_department}
-              selected={filters.departments}
-              onSelect={(dept) => update({ departments: toggleIn(filters.departments, dept) })}
+            <ReasonsChart
+              data={d.by_reason}
+              onSelect={canDrill ? (reason) => setDrill({ title: `Left because: ${reason}`, kind: 'resigned', initialQuery: reason }) : undefined}
             />
           </div>
           <div className="xl:col-span-4">
@@ -163,9 +162,10 @@ export function Dashboard() {
             />
           </div>
           <div className="xl:col-span-4">
-            <ReasonsChart
-              data={d.by_reason}
-              onSelect={canDrill ? (reason) => setDrill({ title: `Left because: ${reason}`, kind: 'resigned', initialQuery: reason }) : undefined}
+            <DepartmentChart
+              data={d.by_department}
+              selected={filters.departments}
+              onSelect={(dept) => update({ departments: toggleIn(filters.departments, dept) })}
             />
           </div>
           <div className="xl:col-span-4">

@@ -24,9 +24,8 @@ interface Props {
 /** Table of active / resigned / attrition % per key (manager, job title...). */
 export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, selected = [], defaultSort = 'attrition_pct', icon, accent }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: defaultSort, dir: 'desc' });
-  const [showAll, setShowAll] = useState(false);
 
-  const rows = useMemo(() => {
+  const sorted = useMemo(() => {
     const filtered = data.filter((r) => r.key !== '(none)');
     const s = [...filtered].sort((a, b) => {
       const av = a[sort.key];
@@ -37,7 +36,6 @@ export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, sele
     return s;
   }, [data, sort]);
 
-  const visible = showAll ? rows : rows.slice(0, 15);
 
   const th = (key: SortKey, label: string, right = false) => (
     <th
@@ -58,12 +56,12 @@ export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, sele
       title={title}
       subtitle={subtitle}
     >
-      {rows.length === 0 ? (
+      {sorted.length === 0 ? (
         <EmptyState title="Nothing to show" />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[28rem]">
-            <thead className="border-b border-slate-200 dark:border-slate-800">
+        <div className="max-h-[18rem] overflow-auto rounded-lg">
+          <table className="w-full min-w-[26rem]">
+            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
               <tr>
                 {th('key', keyLabel)}
                 {th('active', 'Active', true)}
@@ -72,7 +70,7 @@ export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, sele
               </tr>
             </thead>
             <tbody>
-              {visible.map((r) => {
+              {sorted.map((r) => {
                 const on = selected.includes(r.key);
                 return (
                   <tr
@@ -96,11 +94,6 @@ export function BreakdownTable({ title, subtitle, keyLabel, data, onSelect, sele
               })}
             </tbody>
           </table>
-          {rows.length > 15 && (
-            <button className="mt-2 text-xs text-brand-600 hover:underline" onClick={() => setShowAll((s) => !s)}>
-              {showAll ? 'Show top 15' : `Show all ${rows.length}`}
-            </button>
-          )}
         </div>
       )}
     </Card>
