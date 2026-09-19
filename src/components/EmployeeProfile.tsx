@@ -69,8 +69,8 @@ export function EmployeeProfile({ employeeNumber, tenure, onClose }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="relative max-h-full w-full max-w-4xl overflow-auto rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 dark:bg-slate-900 dark:ring-white/10">
+      <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px] animate-fade-in" onClick={onClose} />
+      <div className="relative max-h-full w-full max-w-4xl overflow-auto rounded-3xl bg-white shadow-2xl ring-1 ring-black/5 animate-scale-in dark:bg-slate-900 dark:ring-white/10">
         {/* Header */}
         <header className={`relative overflow-hidden px-6 pb-5 pt-6 text-white ${current ? 'bg-gradient-to-br from-brand-600 via-indigo-600 to-violet-600' : 'bg-gradient-to-br from-rose-600 via-red-600 to-orange-500'}`}>
           <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10" />

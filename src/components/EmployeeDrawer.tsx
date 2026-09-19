@@ -105,8 +105,8 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <aside className="relative flex h-full w-full max-w-5xl flex-col bg-white shadow-2xl dark:bg-slate-900">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] animate-fade-in" onClick={onClose} />
+      <aside className="relative flex h-full w-full max-w-5xl flex-col bg-white shadow-2xl animate-slide-in-right lg:rounded-l-3xl dark:bg-slate-900">
         <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
           <div className="mr-auto">
             <h2 className="text-sm font-semibold">{spec.title}</h2>

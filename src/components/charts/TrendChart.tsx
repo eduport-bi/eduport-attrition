@@ -208,7 +208,9 @@ export function TrendChart({ data, params, periodActive, onPointClick }: Props) 
                 fill="url(#trendFill)"
                 dot={points.length <= 60 ? { r: 3.5, fill: '#0f172a', stroke: LINE, strokeWidth: 2 } : false}
                 activeDot={{ r: 5, fill: LINE, stroke: '#fff', strokeWidth: 2 }}
-                isAnimationActive={false}
+                isAnimationActive
+                animationDuration={700}
+                animationEasing="ease-out"
               />
             </AreaChart>
           </ResponsiveContainer>

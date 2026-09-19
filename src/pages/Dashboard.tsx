@@ -95,7 +95,7 @@ export function Dashboard() {
           <CardSkeleton /><CardSkeleton /><CardSkeleton /><CardSkeleton />
         </div>
       ) : d ? (
-        <div className={`space-y-4 ${q.isFetching ? 'opacity-70 transition' : 'transition'}`}>
+        <div className={`stagger space-y-4 ${q.isFetching ? 'opacity-70 transition' : 'transition'}`}>
           {d.kpis.active === 0 && (
             <div className="card p-6">
               <EmptyState title="No employees match these filters" hint="Widen the date range or clear a filter." />
