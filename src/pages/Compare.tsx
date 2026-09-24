@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { format } from 'date-fns';
 import { Building2, GitCompareArrows, LineChart as LineIcon, UserCog, Hourglass, Trash2, CopyPlus, Lightbulb, ArrowUp, ArrowDown, Scale } from 'lucide-react';
 import { differenceInCalendarDays, subDays } from 'date-fns';
@@ -470,29 +470,63 @@ export function Compare() {
           </>)}
 
           <div className="grid gap-3 xl:grid-cols-5">
-            <Card className="xl:col-span-2" icon={isMgr ? <UserCog size={16} /> : <Building2 size={16} />} accent={isMgr ? 'emerald' : 'violet'}
-              title={`Attrition % by ${noun}`} subtitle="Label: resigned / total">
-              <div style={{ height: Math.max(180, barRows.length * 44 + 30) }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={barRows} layout="vertical" margin={{ top: 4, right: 90, left: 8, bottom: 0 }}>
-                    <CartesianGrid stroke={GRID} horizontal={false} />
-                    <XAxis type="number" tick={{ fill: AXIS, fontSize: 12 }} axisLine={false} tickLine={false} unit="%" />
-                    <YAxis type="category" dataKey="label" width={150} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'rgba(148,163,184,0.12)' }}
-                      formatter={(v: number, _n, item) => { const r = item.payload as typeof barRows[number]; return [`${Number(v).toFixed(2)}% (${r.resigned} of ${r.active}) · ${r.period}`, 'Attrition']; }} />
-                    <Bar dataKey="attrition_pct" radius={[0, 6, 6, 0]} maxBarSize={22}>
-                      {barRows.map((r) => <Cell key={r.key} fill={r.color} />)}
-                      <LabelList dataKey="key" position="right" content={(p) => {
-                        const { x, y, width, height, index } = p as { x: number; y: number; width: number; height: number; index: number };
-                        const r = barRows[index]; if (!r) return null;
-                        return <text x={x + width + 6} y={y + height / 2} dy={4} fill={AXIS} fontSize={11}>{r.attrition_pct.toFixed(2)}% · {r.resigned}/{r.active}</text>;
-                      }} />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
-
+          {/* Detail table */}
+          <Card className="xl:col-span-2" icon={<Hourglass size={16} />} accent="orange" title="Side by side" subtitle="Headline numbers. Green = best, red = worst, small text = difference from the baseline.">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="th">Metric</th>
+                    {groups.map((g) => (
+                      <th key={g.id} className="th whitespace-nowrap text-right align-bottom">
+                        <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: g.color }} />{g.key}
+                        <div className="text-[10px] font-normal normal-case tracking-normal text-slate-400">{periodLabel(g)}</div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {([
+                    ['Total employees', (d: AttritionResult) => d.kpis.active, 'n', 'none'],
+                    ['Resigned', (d: AttritionResult) => d.kpis.resigned, 'n', 'low'],
+                    ['Attrition %', (d: AttritionResult) => d.kpis.attrition_pct, 'pct', 'low'],
+                    ['Avg months worked (leavers)', (d: AttritionResult) => d.kpis.avg_months, 'n1', 'high'],
+                    ['Median months worked', (d: AttritionResult) => d.kpis.median_months, 'n1', 'high'],
+                    ['Left within 6 months (% of leavers)', (d: AttritionResult) => { const t = d.kpis.resigned || 0; return t ? +((['0-2', '3-6'].reduce((a, b) => a + (d.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0), 0) / t) * 100).toFixed(0) : null; }, 'pct0', 'low'],
+                    ['Top termination reason', (d: AttritionResult) => d.by_reason[0]?.key ?? '-', 's', 'none'],
+                    ['Top job title among leavers', (d: AttritionResult) => [...d.by_job_title].sort((a, b) => b.resigned - a.resigned)[0]?.key ?? '-', 's', 'none'],
+                  ] as const).map(([label, fn, kind, better]) => {
+                    const vals = groups.map((g) => (g.data ? fn(g.data) : null));
+                    const nums = vals.filter((v): v is number => typeof v === 'number');
+                    const mn = nums.length ? Math.min(...nums) : null, mx = nums.length ? Math.max(...nums) : null;
+                    const baseVal = base ? fn(base.data!) : null;
+                    const fmt = (v: number | string | null) => v === null ? '-' : kind === 'pct' ? pct(v as number) : kind === 'pct0' ? `${v}%` : kind === 'n1' ? num(v as number, 1) : kind === 'n' ? num(v as number) : String(v);
+                    return (
+                      <tr key={label} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
+                        <td className="td py-1 text-xs text-slate-600 dark:text-slate-300">{label}</td>
+                        {groups.map((g, i) => {
+                          const v = vals[i];
+                          let tone = '';
+                          if (typeof v === 'number' && better !== 'none' && nums.length > 1 && mn !== mx) {
+                            const isBest = better === 'low' ? v === mn : v === mx;
+                            const isWorst = better === 'low' ? v === mx : v === mn;
+                            tone = isBest ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200' : isWorst ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-200' : '';
+                          }
+                          const dv = typeof v === 'number' && typeof baseVal === 'number' && g.id !== baseId && withData.length >= 2 ? +(v - baseVal).toFixed(kind === 'pct' ? 2 : 1) : null;
+                          return (
+                            <td key={g.id} className={`td whitespace-nowrap py-1 text-right text-xs tabular-nums ${tone}`}>
+                              {fmt(v)}
+                              {dv !== null && dv !== 0 && <div className="text-[10px] opacity-70">{dv > 0 ? '+' : ''}{dv}{kind === 'pct' ? ' pp' : ''} vs base</div>}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
             <Card className="xl:col-span-3" icon={<LineIcon size={16} />} accent="sky" title={`${METRIC_LABEL[s.metric]} over time`}
               subtitle={differentPeriods ? `${s.gran === 'month' ? 'Monthly' : 'Weekly'} · periods differ, so lines are aligned by position (month 1, 2, ...). Hover for the actual dates.` : `${s.gran === 'month' ? 'Monthly' : 'Weekly'} · ${fmtDate(s.global.start)} – ${fmtDate(s.global.end)}`}
               actions={
@@ -533,65 +567,6 @@ export function Compare() {
               )}
             </Card>
           </div>
-
-          {/* Detail table */}
-          <Card icon={<Hourglass size={16} />} accent="orange" title="Side by side" subtitle="All metrics for each selection and its period, plus how long the leavers had stayed.">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[56rem]">
-                <thead className="border-b border-slate-200 dark:border-slate-800">
-                  <tr>
-                    <th className="th">Metric</th>
-                    {groups.map((g) => (
-                      <th key={g.id} className="th whitespace-nowrap text-right">
-                        <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: g.color }} />{g.key}
-                        <div className="text-[10px] font-normal normal-case tracking-normal text-slate-400">{periodLabel(g)}</div>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {([
-                    ['Total employees', (d: AttritionResult) => d.kpis.active, 'n', 'none'],
-                    ['Resigned', (d: AttritionResult) => d.kpis.resigned, 'n', 'low'],
-                    ['Attrition %', (d: AttritionResult) => d.kpis.attrition_pct, 'pct', 'low'],
-                    ['Avg months worked (leavers)', (d: AttritionResult) => d.kpis.avg_months, 'n1', 'high'],
-                    ['Median months worked', (d: AttritionResult) => d.kpis.median_months, 'n1', 'high'],
-                    ['Left within 6 months (% of leavers)', (d: AttritionResult) => { const t = d.kpis.resigned || 0; return t ? +((['0-2', '3-6'].reduce((a, b) => a + (d.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0), 0) / t) * 100).toFixed(0) : null; }, 'pct0', 'low'],
-                    ...['0-2', '3-6', '7-12', '13-18', '19-24', '24+'].map((b) => [`Leavers with ${b} months tenure`, (d: AttritionResult) => d.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0, 'n', 'none'] as const),
-                    ['Top termination reason', (d: AttritionResult) => d.by_reason[0]?.key ?? '-', 's', 'none'],
-                    ['Top job title among leavers', (d: AttritionResult) => [...d.by_job_title].sort((a, b) => b.resigned - a.resigned)[0]?.key ?? '-', 's', 'none'],
-                  ] as const).map(([label, fn, kind, better]) => {
-                    const vals = groups.map((g) => (g.data ? fn(g.data) : null));
-                    const nums = vals.filter((v): v is number => typeof v === 'number');
-                    const mn = nums.length ? Math.min(...nums) : null, mx = nums.length ? Math.max(...nums) : null;
-                    const baseVal = base ? fn(base.data!) : null;
-                    const fmt = (v: number | string | null) => v === null ? '-' : kind === 'pct' ? pct(v as number) : kind === 'pct0' ? `${v}%` : kind === 'n1' ? num(v as number, 1) : kind === 'n' ? num(v as number) : String(v);
-                    return (
-                      <tr key={label} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
-                        <td className="td text-slate-600 dark:text-slate-300">{label}</td>
-                        {groups.map((g, i) => {
-                          const v = vals[i];
-                          let tone = '';
-                          if (typeof v === 'number' && better !== 'none' && nums.length > 1 && mn !== mx) {
-                            const isBest = better === 'low' ? v === mn : v === mx;
-                            const isWorst = better === 'low' ? v === mx : v === mn;
-                            tone = isBest ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200' : isWorst ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-200' : '';
-                          }
-                          const dv = typeof v === 'number' && typeof baseVal === 'number' && g.id !== baseId && withData.length >= 2 ? +(v - baseVal).toFixed(kind === 'pct' ? 2 : 1) : null;
-                          return (
-                            <td key={g.id} className={`td whitespace-nowrap text-right tabular-nums ${tone}`}>
-                              {fmt(v)}
-                              {dv !== null && dv !== 0 && <div className="text-[10px] opacity-70">{dv > 0 ? '+' : ''}{dv}{kind === 'pct' ? ' pp' : ''} vs base</div>}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
         </>
       )}
     </div>
