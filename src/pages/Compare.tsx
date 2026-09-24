@@ -376,10 +376,10 @@ export function Compare() {
             </Card>
           )}
 
-          {withData.length >= 2 && (
-            <div className="grid gap-3 xl:grid-cols-7">
+          {withData.length >= 2 && (<>
+            <div className="grid gap-3 xl:grid-cols-2">
               {/* 1. Attrition rate, everyone from zero, with the gap to the baseline in words */}
-              <Card className="xl:col-span-2" icon={<Scale size={16} />} accent="rose" title="Attrition rate" subtitle={`Resigned as a share of total. Compared with ${base?.label ?? 'the baseline'}.`}>
+              <Card icon={<Scale size={16} />} accent="rose" title="Attrition rate" subtitle={`Resigned as a share of total. Compared with ${base?.label ?? 'the baseline'}.`}>
                 <div className="space-y-2.5">
                   {withData.map((g) => {
                     const k = g.data!.kpis;
@@ -405,44 +405,8 @@ export function Compare() {
                 </div>
               </Card>
 
-              {/* 2. Tenure split of the leavers, as a plain table */}
-              <Card className="xl:col-span-3" icon={<Hourglass size={16} />} accent="orange" title="How long the leavers had stayed" subtitle="Number of leavers by months worked, with the share of that selection's leavers. Darkest cell = most common.">
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="border-b border-slate-200 dark:border-slate-800">
-                      <tr>
-                        <th className="th">Selection</th>
-                        {['0-2', '3-6', '7-12', '13-18', '19-24', '24+'].map((b) => <th key={b} className="th whitespace-nowrap text-right">{b} mo</th>)}
-                        <th className="th whitespace-nowrap text-right">Under 6 mo</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {withData.map((g) => {
-                        const total = g.data!.kpis.resigned || 0;
-                        const counts = ['0-2', '3-6', '7-12', '13-18', '19-24', '24+'].map((b) => g.data!.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0);
-                        const maxC = Math.max(...counts, 1);
-                        const share = earlyShare(g);
-                        return (
-                          <tr key={g.id} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
-                            <td className="td whitespace-nowrap font-medium"><span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: g.color }} />{g.label}<div className="text-[10px] font-normal text-slate-400">{total} leavers</div></td>
-                            {counts.map((c, k) => (
-                              <td key={k} className="td text-right tabular-nums" style={{ background: c ? `rgba(242, 107, 33, ${0.08 + (c / maxC) * 0.32})` : undefined }}>
-                                <div className={c === maxC && c > 0 ? 'font-semibold' : ''}>{c}</div>
-                                <div className="text-[10px] text-slate-500">{total ? Math.round((c / total) * 100) : 0}%</div>
-                              </td>
-                            ))}
-                            <td className={`td text-right tabular-nums font-semibold ${(share ?? 0) >= 50 ? 'text-rose-600' : (share ?? 0) >= 30 ? 'text-amber-600' : 'text-emerald-600'}`}>{share === null ? '-' : `${share}%`}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">Average months worked: {withData.map((g) => `${g.label} ${num(g.data!.kpis.avg_months, 1)}`).join(' · ')}.</p>
-              </Card>
-
               {/* 3. Exit types as plain counts */}
-              <Card className="xl:col-span-2" icon={<GitCompareArrows size={16} />} accent="violet" title="How they left" subtitle="Resignations, terminations and exits with no type recorded yet in icku.">
+              <Card icon={<GitCompareArrows size={16} />} accent="violet" title="How they left" subtitle="Resignations, terminations and exits with no type recorded yet in icku.">
                 <table className="w-full">
                   <thead className="border-b border-slate-200 dark:border-slate-800">
                     <tr><th className="th">Selection</th><th className="th text-right">Resigned</th><th className="th text-right">Terminated</th><th className="th text-right">Other / not recorded</th></tr>
@@ -467,7 +431,43 @@ export function Compare() {
                 </table>
               </Card>
             </div>
-          )}
+              {/* 2. Tenure split of the leavers, as a plain table */}
+              <Card icon={<Hourglass size={16} />} accent="orange" title="How long the leavers had stayed" subtitle="Number of leavers by months worked, with the share of that selection's leavers. Darkest cell = most common.">
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="border-b border-slate-200 dark:border-slate-800">
+                      <tr>
+                        <th className="th">Selection</th>
+                        {['0-2', '3-6', '7-12', '13-18', '19-24', '24+'].map((b) => <th key={b} className="th whitespace-nowrap text-center">{b} months</th>)}
+                        <th className="th whitespace-nowrap text-right">Under 6 mo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {withData.map((g) => {
+                        const total = g.data!.kpis.resigned || 0;
+                        const counts = ['0-2', '3-6', '7-12', '13-18', '19-24', '24+'].map((b) => g.data!.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0);
+                        const maxC = Math.max(...counts, 1);
+                        const share = earlyShare(g);
+                        return (
+                          <tr key={g.id} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
+                            <td className="td whitespace-nowrap font-medium"><span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: g.color }} />{g.label}<div className="text-[10px] font-normal text-slate-400">{total} leavers</div></td>
+                            {counts.map((c, k) => (
+                              <td key={k} className="td text-center tabular-nums" style={{ background: c ? `rgba(242, 107, 33, ${0.08 + (c / maxC) * 0.32})` : undefined }}>
+                                <div className={c === maxC && c > 0 ? 'font-semibold' : ''}>{c}</div>
+                                <div className="text-[10px] text-slate-500">{total ? Math.round((c / total) * 100) : 0}%</div>
+                              </td>
+                            ))}
+                            <td className={`td text-right tabular-nums font-semibold ${(share ?? 0) >= 50 ? 'text-rose-600' : (share ?? 0) >= 30 ? 'text-amber-600' : 'text-emerald-600'}`}>{share === null ? '-' : `${share}%`}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">Average months worked: {withData.map((g) => `${g.label} ${num(g.data!.kpis.avg_months, 1)}`).join(' · ')}.</p>
+              </Card>
+
+          </>)}
 
           <div className="grid gap-3 xl:grid-cols-5">
             <Card className="xl:col-span-2" icon={isMgr ? <UserCog size={16} /> : <Building2 size={16} />} accent={isMgr ? 'emerald' : 'violet'}
