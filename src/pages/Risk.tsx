@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Brain, Building2, Download, Search, ShieldAlert, UserCog, Target, X } from 'lucide-react';
 import { supabase, unwrap } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
@@ -45,23 +45,26 @@ function GroupChart({ title, icon, accent, rows, onSelect, selected = [] }: {
     if (onSelect && row?.key) onSelect(row.key);
   };
   return (
-    <Card icon={icon} accent={accent} title={title} subtitle="Red: high risk, amber: medium risk. Top 15. Click a bar to filter the list below.">
+    <Card icon={icon} accent={accent} title={title} subtitle="Red: high risk, amber: medium risk, each counted from zero. Top 15. Click a bar to filter the list below.">
       {data.length === 0 ? (
         <EmptyState title="No medium or high risk here" />
       ) : (
-        <div style={{ height: Math.max(220, data.length * 28 + 30) }}>
+        <div style={{ height: Math.max(220, data.length * 36 + 40) }}>
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
+            <BarChart data={data} layout="vertical" barGap={2} margin={{ top: 4, right: 36, left: 8, bottom: 0 }}>
               <CartesianGrid stroke={GRID} horizontal={false} />
               <XAxis type="number" tick={{ fill: AXIS, fontSize: 12 }} axisLine={false} tickLine={false} allowDecimals={false} />
               <YAxis type="category" dataKey="key" width={160} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
               <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'rgba(148,163,184,0.15)' }}
                 formatter={(v: number, n: string, item) => [`${v} of ${(item.payload as RiskGroup).headcount}`, n]} />
-              <Bar dataKey="high" name="High" stackId="a" maxBarSize={18} cursor={onSelect ? 'pointer' : undefined} onClick={click}>
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="high" name="High" radius={[0, 4, 4, 0]} maxBarSize={12} cursor={onSelect ? 'pointer' : undefined} onClick={click}>
                 {data.map((d) => <Cell key={d.key} fill={BAND.High.bar} opacity={selected.length && !selected.includes(d.key) ? 0.35 : 1} />)}
+                <LabelList dataKey="high" position="right" style={{ fill: BAND.High.bar, fontSize: 11, fontWeight: 600 }} />
               </Bar>
-              <Bar dataKey="medium" name="Medium" stackId="a" radius={[0, 4, 4, 0]} maxBarSize={18} cursor={onSelect ? 'pointer' : undefined} onClick={click}>
+              <Bar dataKey="medium" name="Medium" radius={[0, 4, 4, 0]} maxBarSize={12} cursor={onSelect ? 'pointer' : undefined} onClick={click}>
                 {data.map((d) => <Cell key={d.key} fill={BAND.Medium.bar} opacity={selected.length && !selected.includes(d.key) ? 0.35 : 1} />)}
+                <LabelList dataKey="medium" position="right" style={{ fill: BAND.Medium.bar, fontSize: 11, fontWeight: 600 }} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
