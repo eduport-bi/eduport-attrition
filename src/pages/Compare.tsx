@@ -3,7 +3,7 @@ import { useQueries } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { format } from 'date-fns';
-import { Building2, GitCompareArrows, LineChart as LineIcon, UserCog, Hourglass, Trash2, CopyPlus } from 'lucide-react';
+import { Building2, GitCompareArrows, LineChart as LineIcon, UserCog, Hourglass, Trash2, CopyPlus, Lightbulb, ArrowUp, ArrowDown, Scale } from 'lucide-react';
 import { differenceInCalendarDays, subDays } from 'date-fns';
 import { toISO } from '../lib/dates';
 import { supabase, unwrap } from '../lib/supabase';
@@ -49,8 +49,9 @@ function useCompareState() {
     items,
     gran: get('gran', 'month') as 'month' | 'week',
     metric: get('metric', 'attrition_pct') as Metric,
+    base: get('base', ''),
   };
-  type Patch = { tab?: Tab; same?: string; preset?: string; start?: string; end?: string; gran?: string; metric?: string; items?: Item[] };
+  type Patch = { tab?: Tab; same?: string; preset?: string; start?: string; end?: string; gran?: string; metric?: string; base?: string; items?: Item[] };
   const set = (patch: Patch) => {
     const next = new URLSearchParams(sp);
     for (const [k, v] of Object.entries(patch)) {
@@ -181,6 +182,87 @@ export function Compare() {
   const bestPct = barRows.length ? Math.min(...barRows.map((r) => r.attrition_pct)) : null;
   const worstPct = barRows.length ? Math.max(...barRows.map((r) => r.attrition_pct)) : null;
 
+  // ---------- Comparison analysis ----------
+  const withData = groups.filter((g) => g.data);
+  const baseId = withData.some((g) => g.id === s.base) ? s.base : withData[0]?.id ?? '';
+  const base = withData.find((g) => g.id === baseId);
+  const bk = base?.data?.kpis;
+  const delta = (g: typeof groups[number]) => {
+    const k = g.data?.kpis;
+    if (!k || !bk || g.id === baseId) return null;
+    return {
+      pp: +(k.attrition_pct - bk.attrition_pct).toFixed(2),
+      resigned: k.resigned - bk.resigned,
+      active: k.active - bk.active,
+      avg: k.avg_months !== null && bk.avg_months !== null ? +(k.avg_months - bk.avg_months).toFixed(1) : null,
+      ratio: bk.attrition_pct > 0 ? +(k.attrition_pct / bk.attrition_pct).toFixed(2) : null,
+    };
+  };
+  const diffRows = withData.filter((g) => g.id !== baseId).map((g) => ({ id: g.id, label: g.label, color: g.color, pp: delta(g)!.pp }));
+  const bucketOrder = ['0-2', '3-6', '7-12', '13-18', '19-24', '24+'];
+  const BUCKET_COLORS = ['#ef4444', '#f97316', '#f59e0b', '#84cc16', '#10b981', '#14b8a6'];
+  const tenureMix = withData.map((g) => {
+    const total = g.data!.kpis.resigned || 1;
+    const row: Record<string, string | number> = { id: g.id, label: g.label };
+    for (const b of bucketOrder) row[b] = +(((g.data!.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0) / total) * 100).toFixed(1);
+    return row;
+  });
+  const earlyShare = (g: typeof groups[number]) => {
+    const t = g.data!.kpis.resigned || 0;
+    if (!t) return null;
+    const early = ['0-2', '3-6'].reduce((a, b) => a + (g.data!.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0), 0);
+    return +((early / t) * 100).toFixed(0);
+  };
+  const exitTypes = [...new Set(withData.flatMap((g) => g.data!.leavers.map((l) => (l.termination_type ?? '').trim() || '(not recorded)')))];
+  const EXIT_COLORS: Record<string, string> = { Resignation: '#f26b21', Termination: '#ef4444', Absconding: '#8b5cf6', '(not recorded)': '#cbd5e1' };
+  const exitMix = withData.map((g) => {
+    const total = g.data!.leavers.length || 1;
+    const row: Record<string, string | number> = { id: g.id, label: g.label };
+    for (const t of exitTypes) row[t] = +((g.data!.leavers.filter((l) => ((l.termination_type ?? '').trim() || '(not recorded)') === t).length / total) * 100).toFixed(1);
+    return row;
+  });
+
+  // Plain-language findings
+  const findings: { text: string; tone: 'bad' | 'good' | 'info' }[] = [];
+  if (withData.length >= 2) {
+    const sorted = [...withData].sort((a, b) => b.data!.kpis.attrition_pct - a.data!.kpis.attrition_pct);
+    const hi = sorted[0], lo = sorted[sorted.length - 1];
+    const gap = +(hi.data!.kpis.attrition_pct - lo.data!.kpis.attrition_pct).toFixed(2);
+    const times = lo.data!.kpis.attrition_pct > 0 ? (hi.data!.kpis.attrition_pct / lo.data!.kpis.attrition_pct).toFixed(1) : null;
+    findings.push({ tone: 'bad', text: `${hi.label} has the highest attrition at ${pct(hi.data!.kpis.attrition_pct)} (${hi.data!.kpis.resigned} of ${hi.data!.kpis.active}), ${gap} points above ${lo.label} at ${pct(lo.data!.kpis.attrition_pct)}${times ? `, about ${times}x` : ''}.` });
+    const most = [...withData].sort((a, b) => b.data!.kpis.resigned - a.data!.kpis.resigned)[0];
+    if (most.id !== hi.id) findings.push({ tone: 'info', text: `${most.label} lost the most people in absolute terms (${most.data!.kpis.resigned}), even though its rate is ${pct(most.data!.kpis.attrition_pct)}.` });
+    const withAvg = withData.filter((g) => g.data!.kpis.avg_months !== null && g.data!.kpis.resigned > 0);
+    if (withAvg.length >= 2) {
+      const short = [...withAvg].sort((a, b) => a.data!.kpis.avg_months! - b.data!.kpis.avg_months!)[0];
+      const long = [...withAvg].sort((a, b) => b.data!.kpis.avg_months! - a.data!.kpis.avg_months!)[0];
+      if (short.id !== long.id) findings.push({ tone: 'info', text: `Leavers from ${short.label} stayed the shortest (${num(short.data!.kpis.avg_months, 1)} months on average) versus ${num(long.data!.kpis.avg_months, 1)} for ${long.label}.` });
+    }
+    const early = withData.map((g) => ({ g, share: earlyShare(g) })).filter((x) => x.share !== null).sort((a, b) => b.share! - a.share!);
+    if (early.length && early[0].share! >= 50) findings.push({ tone: 'bad', text: `In ${early[0].g.label}, ${early[0].share}% of leavers left within their first 6 months, pointing at hiring or onboarding rather than long-term retention.` });
+    // Same department/manager across periods
+    const byKey = new Map<string, typeof withData>();
+    for (const g of withData) byKey.set(g.key, [...(byKey.get(g.key) ?? []), g]);
+    for (const [key, gs] of byKey) {
+      if (gs.length < 2) continue;
+      const seq = [...gs].sort((a, b) => a.start.localeCompare(b.start));
+      const first = seq[0], last = seq[seq.length - 1];
+      const d = +(last.data!.kpis.attrition_pct - first.data!.kpis.attrition_pct).toFixed(2);
+      findings.push({
+        tone: d > 0 ? 'bad' : d < 0 ? 'good' : 'info',
+        text: `${key}: attrition ${d > 0 ? 'rose' : d < 0 ? 'fell' : 'was unchanged'} from ${pct(first.data!.kpis.attrition_pct)} (${periodLabel(first)}) to ${pct(last.data!.kpis.attrition_pct)} (${periodLabel(last)})${d !== 0 ? `, ${d > 0 ? '+' : ''}${d} points; resigned ${first.data!.kpis.resigned} to ${last.data!.kpis.resigned}` : ''}.`,
+      });
+    }
+    const term = withData.map((g) => ({ g, share: g.data!.leavers.length ? (g.data!.leavers.filter((l) => /terminat/i.test(l.termination_type ?? '')).length / g.data!.leavers.length) * 100 : 0 })).sort((a, b) => b.share - a.share)[0];
+    if (term && term.share >= 30) findings.push({ tone: 'info', text: `${term.g.label}: ${term.share.toFixed(0)}% of exits were terminations rather than resignations.` });
+  }
+  const DeltaChip = ({ v, unit = '', invert = false, dp = 0 }: { v: number | null; unit?: string; invert?: boolean; dp?: number }) => {
+    if (v === null) return null;
+    if (v === 0) return <span className="text-slate-400">same as baseline</span>;
+    const bad = invert ? v < 0 : v > 0;
+    return <span className={`inline-flex items-center gap-0.5 font-medium ${bad ? 'text-rose-600' : 'text-emerald-600'}`}>{v > 0 ? <ArrowUp size={11} /> : <ArrowDown size={11} />}{Math.abs(v).toFixed(dp)}{unit} vs baseline</span>;
+  };
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -250,39 +332,114 @@ export function Compare() {
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{keys.map((k) => <CardSkeleton key={k} height="h-24" />)}</div>
       ) : (
         <>
-          {/* One card per selection */}
+          {/* Baseline picker */}
+          {withData.length >= 2 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <Scale size={14} className="text-brand-600" /> Compare everything against
+              <select className="input w-auto py-1 text-xs" value={baseId} onChange={(e) => s.set({ base: e.target.value })}>
+                {withData.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+              </select>
+              <span className="text-slate-400">(the baseline)</span>
+            </div>
+          )}
+
+          {/* One card per selection, with differences from the baseline */}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {groups.map((g) => {
               const k = g.data?.kpis;
+              const dl = delta(g);
+              const isBase = g.id === baseId && withData.length >= 2;
               const isBest = k && bestPct !== null && k.attrition_pct === bestPct && barRows.length > 1;
               const isWorst = k && worstPct !== null && k.attrition_pct === worstPct && barRows.length > 1 && worstPct !== bestPct;
               return (
-                <div key={g.id} className="card relative overflow-hidden p-3" style={{ borderTopColor: g.color, borderTopWidth: 3 }}>
+                <div key={g.id} className={`card relative overflow-hidden p-3 ${isBase ? 'ring-2 ring-brand-400' : ''}`} style={{ borderTopColor: g.color, borderTopWidth: 3 }}>
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.label}</div>
                       <div className="text-[11px] text-slate-500">{periodLabel(g)}</div>
                     </div>
-                    {isBest && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200">lowest attrition</span>}
-                    {isWorst && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] text-rose-700 dark:bg-rose-900/40 dark:text-rose-200">highest attrition</span>}
+                    <div className="flex flex-col items-end gap-1">
+                      {isBase && <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] text-brand-700 dark:bg-brand-900/40 dark:text-brand-200">baseline</span>}
+                      {isBest && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200">lowest attrition</span>}
+                      {isWorst && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] text-rose-700 dark:bg-rose-900/40 dark:text-rose-200">highest attrition</span>}
+                    </div>
                   </div>
                   {k ? (
                     <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-                      <div><div className="text-xl font-semibold tabular-nums" style={{ color: g.color }}>{pct(k.attrition_pct)}</div><div className="text-[11px] text-slate-500">Attrition</div></div>
-                      <div><div className="text-xl font-semibold tabular-nums">{k.resigned}</div><div className="text-[11px] text-slate-500">Resigned</div></div>
+                      <div><div className="text-xl font-semibold tabular-nums" style={{ color: g.color }}>{pct(k.attrition_pct)}</div><div className="text-[11px] text-slate-500">Attrition</div>{dl && <div className="text-[11px]"><DeltaChip v={dl.pp} unit=" pp" dp={2} /></div>}</div>
+                      <div><div className="text-xl font-semibold tabular-nums">{k.resigned}</div><div className="text-[11px] text-slate-500">Resigned</div>{dl && <div className="text-[11px]"><DeltaChip v={dl.resigned} /></div>}</div>
                       <div><div className="text-xl font-semibold tabular-nums">{k.active}</div><div className="text-[11px] text-slate-500">Total</div></div>
                     </div>
                   ) : <EmptyState title="No data" />}
                   {k && (
-                    <div className="mt-1.5 flex justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                      <span>Avg months worked <strong>{num(k.avg_months, 1)}</strong></span>
-                      <span>Median <strong>{num(k.median_months, 1)}</strong></span>
+                    <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span>Avg months worked <strong>{num(k.avg_months, 1)}</strong> {dl && dl.avg !== null && <DeltaChip v={dl.avg} unit=" mo" invert dp={1} />}</span>
+                      <span>Left within 6 months <strong>{earlyShare(g) ?? '-'}%</strong></span>
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
+
+          {findings.length > 0 && (
+            <Card icon={<Lightbulb size={16} />} accent="amber" title="What the comparison says" subtitle="Generated from the numbers below. Red = worse, green = better.">
+              <ul className="space-y-1.5">
+                {findings.map((fi, i) => (
+                  <li key={i} className={`flex items-start gap-2 rounded-lg px-3 py-1.5 text-sm ${fi.tone === 'bad' ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-200' : fi.tone === 'good' ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200' : 'bg-slate-50 text-slate-700 dark:bg-slate-800/60 dark:text-slate-200'}`}>
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-current" />{fi.text}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          {withData.length >= 2 && (
+            <div className="grid gap-3 xl:grid-cols-3">
+              <Card icon={<Scale size={16} />} accent="rose" title={`Difference from ${base?.label ?? 'baseline'}`} subtitle="Attrition, in percentage points. Right of zero = worse than baseline.">
+                <div style={{ height: Math.max(150, diffRows.length * 40 + 30) }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={diffRows} layout="vertical" margin={{ top: 4, right: 48, left: 8, bottom: 0 }}>
+                      <CartesianGrid stroke={GRID} horizontal={false} />
+                      <XAxis type="number" tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} unit=" pp" domain={['auto', 'auto']} />
+                      <YAxis type="category" dataKey="label" width={130} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'rgba(148,163,184,0.12)' }} formatter={(v: number) => [`${v > 0 ? '+' : ''}${v} pp vs ${base?.label}`, 'Difference']} />
+                      <Bar dataKey="pp" radius={[4, 4, 4, 4]} maxBarSize={18}>
+                        {diffRows.map((r) => <Cell key={r.id} fill={r.pp > 0 ? '#ef4444' : r.pp < 0 ? '#10b981' : '#94a3b8'} />)}
+                        <LabelList dataKey="pp" position="right" formatter={(v: number) => `${v > 0 ? '+' : ''}${v}`} style={{ fill: AXIS, fontSize: 11, fontWeight: 600 }} />
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </Card>
+              <Card icon={<Hourglass size={16} />} accent="orange" title="Who is leaving: tenure mix" subtitle="Share of each selection's leavers by months worked. Red/orange = left early.">
+                <div style={{ height: Math.max(150, tenureMix.length * 40 + 30) }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={tenureMix} layout="vertical" margin={{ top: 4, right: 12, left: 8, bottom: 0 }} stackOffset="expand">
+                      <XAxis type="number" tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
+                      <YAxis type="category" dataKey="label" width={130} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} formatter={(v: number, n: string) => [`${v}%`, `${n} months`]} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v: string) => `${v} mo`} />
+                      {bucketOrder.map((b, i) => <Bar key={b} dataKey={b} stackId="t" fill={BUCKET_COLORS[i]} maxBarSize={18} />)}
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </Card>
+              <Card icon={<GitCompareArrows size={16} />} accent="violet" title="Exit type mix" subtitle="Resignations vs terminations, as a share of each selection's leavers.">
+                <div style={{ height: Math.max(150, exitMix.length * 40 + 30) }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={exitMix} layout="vertical" margin={{ top: 4, right: 12, left: 8, bottom: 0 }} stackOffset="expand">
+                      <XAxis type="number" tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
+                      <YAxis type="category" dataKey="label" width={130} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} formatter={(v: number, n: string) => [`${v}%`, n]} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      {exitTypes.map((t, i) => <Bar key={t} dataKey={t} stackId="e" fill={EXIT_COLORS[t] ?? PALETTE[(i + 3) % PALETTE.length]} maxBarSize={18} />)}
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </Card>
+            </div>
+          )}
 
           <div className="grid gap-3 xl:grid-cols-5">
             <Card className="xl:col-span-2" icon={isMgr ? <UserCog size={16} /> : <Building2 size={16} />} accent={isMgr ? 'emerald' : 'violet'}
@@ -366,20 +523,43 @@ export function Compare() {
                 </thead>
                 <tbody>
                   {([
-                    ['Total employees', (d: AttritionResult) => num(d.kpis.active)],
-                    ['Resigned', (d: AttritionResult) => num(d.kpis.resigned)],
-                    ['Attrition %', (d: AttritionResult) => pct(d.kpis.attrition_pct)],
-                    ['Avg months worked (leavers)', (d: AttritionResult) => num(d.kpis.avg_months, 1)],
-                    ['Median months worked', (d: AttritionResult) => num(d.kpis.median_months, 1)],
-                    ...['0-2', '3-6', '7-12', '13-18', '19-24', '24+'].map((b) => [`Leavers with ${b} months tenure`, (d: AttritionResult) => num(d.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0)] as const),
-                    ['Top termination reason', (d: AttritionResult) => d.by_reason[0]?.key ?? '-'],
-                    ['Top job title among leavers', (d: AttritionResult) => [...d.by_job_title].sort((a, b) => b.resigned - a.resigned)[0]?.key ?? '-'],
-                  ] as const).map(([label, fn]) => (
-                    <tr key={label} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
-                      <td className="td text-slate-600 dark:text-slate-300">{label}</td>
-                      {groups.map((g) => <td key={g.id} className="td whitespace-nowrap text-right tabular-nums">{g.data ? fn(g.data) : '-'}</td>)}
-                    </tr>
-                  ))}
+                    ['Total employees', (d: AttritionResult) => d.kpis.active, 'n', 'none'],
+                    ['Resigned', (d: AttritionResult) => d.kpis.resigned, 'n', 'low'],
+                    ['Attrition %', (d: AttritionResult) => d.kpis.attrition_pct, 'pct', 'low'],
+                    ['Avg months worked (leavers)', (d: AttritionResult) => d.kpis.avg_months, 'n1', 'high'],
+                    ['Median months worked', (d: AttritionResult) => d.kpis.median_months, 'n1', 'high'],
+                    ['Left within 6 months (% of leavers)', (d: AttritionResult) => { const t = d.kpis.resigned || 0; return t ? +((['0-2', '3-6'].reduce((a, b) => a + (d.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0), 0) / t) * 100).toFixed(0) : null; }, 'pct0', 'low'],
+                    ...['0-2', '3-6', '7-12', '13-18', '19-24', '24+'].map((b) => [`Leavers with ${b} months tenure`, (d: AttritionResult) => d.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0, 'n', 'none'] as const),
+                    ['Top termination reason', (d: AttritionResult) => d.by_reason[0]?.key ?? '-', 's', 'none'],
+                    ['Top job title among leavers', (d: AttritionResult) => [...d.by_job_title].sort((a, b) => b.resigned - a.resigned)[0]?.key ?? '-', 's', 'none'],
+                  ] as const).map(([label, fn, kind, better]) => {
+                    const vals = groups.map((g) => (g.data ? fn(g.data) : null));
+                    const nums = vals.filter((v): v is number => typeof v === 'number');
+                    const mn = nums.length ? Math.min(...nums) : null, mx = nums.length ? Math.max(...nums) : null;
+                    const baseVal = base ? fn(base.data!) : null;
+                    const fmt = (v: number | string | null) => v === null ? '-' : kind === 'pct' ? pct(v as number) : kind === 'pct0' ? `${v}%` : kind === 'n1' ? num(v as number, 1) : kind === 'n' ? num(v as number) : String(v);
+                    return (
+                      <tr key={label} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
+                        <td className="td text-slate-600 dark:text-slate-300">{label}</td>
+                        {groups.map((g, i) => {
+                          const v = vals[i];
+                          let tone = '';
+                          if (typeof v === 'number' && better !== 'none' && nums.length > 1 && mn !== mx) {
+                            const isBest = better === 'low' ? v === mn : v === mx;
+                            const isWorst = better === 'low' ? v === mx : v === mn;
+                            tone = isBest ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200' : isWorst ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-200' : '';
+                          }
+                          const dv = typeof v === 'number' && typeof baseVal === 'number' && g.id !== baseId && withData.length >= 2 ? +(v - baseVal).toFixed(kind === 'pct' ? 2 : 1) : null;
+                          return (
+                            <td key={g.id} className={`td whitespace-nowrap text-right tabular-nums ${tone}`}>
+                              {fmt(v)}
+                              {dv !== null && dv !== 0 && <div className="text-[10px] opacity-70">{dv > 0 ? '+' : ''}{dv}{kind === 'pct' ? ' pp' : ''} vs base</div>}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
