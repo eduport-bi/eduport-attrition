@@ -39,32 +39,62 @@ function Tile({ label, value, sub, tone, icon, onClick, active }: { label: strin
 function GroupChart({ title, icon, accent, rows, onSelect, selected = [] }: {
   title: string; icon: React.ReactNode; accent: 'violet' | 'emerald'; rows: RiskGroup[]; onSelect?: (key: string) => void; selected?: string[];
 }) {
-  const data = rows.filter((r) => r.high + r.medium > 0).slice(0, 15);
+  // Both bars drawn on the same row from zero: the larger value behind, the smaller in front.
+  const data = rows
+    .filter((r) => r.high + r.medium > 0)
+    .slice(0, 15)
+    .map((r) => ({ ...r, big: Math.max(r.high, r.medium), small: Math.min(r.high, r.medium), bigIsHigh: r.high >= r.medium }));
   const click = (d: unknown) => {
     const row = d as { key?: string };
     if (onSelect && row?.key) onSelect(row.key);
   };
+  const dim = (key: string) => (selected.length && !selected.includes(key) ? 0.35 : 1);
+  const BAR = 14;
   return (
-    <Card icon={icon} accent={accent} title={title} subtitle="Red: high risk, amber: medium risk, each counted from zero. Top 15. Click a bar to filter the list below.">
+    <Card icon={icon} accent={accent} title={title} subtitle="Red: high risk, amber: medium risk, both measured from zero on the same row. Top 15. Click a bar to filter the list below.">
       {data.length === 0 ? (
         <EmptyState title="No medium or high risk here" />
       ) : (
-        <div style={{ height: Math.max(220, data.length * 36 + 40) }}>
+        <div style={{ height: Math.max(220, data.length * 30 + 40) }}>
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} layout="vertical" barGap={2} margin={{ top: 4, right: 36, left: 8, bottom: 0 }}>
+            <BarChart data={data} layout="vertical" barGap={-BAR} margin={{ top: 4, right: 56, left: 8, bottom: 0 }}>
               <CartesianGrid stroke={GRID} horizontal={false} />
               <XAxis type="number" tick={{ fill: AXIS, fontSize: 12 }} axisLine={false} tickLine={false} allowDecimals={false} />
               <YAxis type="category" dataKey="key" width={160} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'rgba(148,163,184,0.15)' }}
-                formatter={(v: number, n: string, item) => [`${v} of ${(item.payload as RiskGroup).headcount}`, n]} />
-              <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Bar dataKey="high" name="High" radius={[0, 4, 4, 0]} maxBarSize={12} cursor={onSelect ? 'pointer' : undefined} onClick={click}>
-                {data.map((d) => <Cell key={d.key} fill={BAND.High.bar} opacity={selected.length && !selected.includes(d.key) ? 0.35 : 1} />)}
-                <LabelList dataKey="high" position="right" style={{ fill: BAND.High.bar, fontSize: 11, fontWeight: 600 }} />
+              <Tooltip
+                contentStyle={{ borderRadius: 8, fontSize: 12 }}
+                cursor={{ fill: 'rgba(148,163,184,0.15)' }}
+                content={({ active, payload, label }) => {
+                  const r = active && payload && payload.length ? (payload[0].payload as RiskGroup) : null;
+                  if (!r) return null;
+                  return (
+                    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                      <div className="mb-1 font-medium">{label}</div>
+                      <div style={{ color: BAND.High.bar }}>High: {r.high} of {r.headcount}</div>
+                      <div style={{ color: BAND.Medium.bar }}>Medium: {r.medium} of {r.headcount}</div>
+                    </div>
+                  );
+                }}
+              />
+              <Legend wrapperStyle={{ fontSize: 11 }} payload={[{ value: 'High', type: 'square', color: BAND.High.bar }, { value: 'Medium', type: 'square', color: BAND.Medium.bar }]} />
+              {/* Back bar: the larger of the two */}
+              <Bar dataKey="big" barSize={BAR} radius={[0, 4, 4, 0]} cursor={onSelect ? 'pointer' : undefined} onClick={click} isAnimationActive={false}>
+                {data.map((d) => <Cell key={d.key} fill={d.bigIsHigh ? BAND.High.bar : BAND.Medium.bar} opacity={dim(d.key)} />)}
+                <LabelList dataKey="big" position="right" content={(p) => {
+                  const { x, y, width, height, index } = p as { x: number; y: number; width: number; height: number; index: number };
+                  const d = data[index]; if (!d) return null;
+                  return (
+                    <text x={x + width + 6} y={y + height / 2} dy={4} fontSize={11} fontWeight={600}>
+                      <tspan fill={BAND.High.bar}>{d.high}</tspan>
+                      <tspan fill={AXIS}> / </tspan>
+                      <tspan fill={BAND.Medium.bar}>{d.medium}</tspan>
+                    </text>
+                  );
+                }} />
               </Bar>
-              <Bar dataKey="medium" name="Medium" radius={[0, 4, 4, 0]} maxBarSize={12} cursor={onSelect ? 'pointer' : undefined} onClick={click}>
-                {data.map((d) => <Cell key={d.key} fill={BAND.Medium.bar} opacity={selected.length && !selected.includes(d.key) ? 0.35 : 1} />)}
-                <LabelList dataKey="medium" position="right" style={{ fill: BAND.Medium.bar, fontSize: 11, fontWeight: 600 }} />
+              {/* Front bar: the smaller of the two, drawn over the same row */}
+              <Bar dataKey="small" barSize={BAR} radius={[0, 4, 4, 0]} cursor={onSelect ? 'pointer' : undefined} onClick={click} isAnimationActive={false}>
+                {data.map((d) => <Cell key={d.key} fill={d.bigIsHigh ? BAND.Medium.bar : BAND.High.bar} opacity={dim(d.key)} />)}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
