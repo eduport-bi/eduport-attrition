@@ -91,8 +91,18 @@ export function MultiSelect({ label, options, value, onChange, placeholder = 'Al
               placeholder="Search..."
               className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
             />
+            {filtered.length > 0 && filtered.some((o) => !selected.has(o.value)) && (
+              <button
+                type="button"
+                onClick={() => onChange([...new Set([...value, ...filtered.map((o) => o.value)])])}
+                className="whitespace-nowrap text-xs text-brand-600 hover:underline"
+                title={q ? 'Select all matching' : 'Select all'}
+              >
+                {q ? 'All matching' : 'Select all'}
+              </button>
+            )}
             {value.length > 0 && (
-              <button type="button" onClick={() => onChange([])} className="text-xs text-brand-600 hover:underline">
+              <button type="button" onClick={() => onChange([])} className="text-xs text-slate-500 hover:underline">
                 Clear
               </button>
             )}
