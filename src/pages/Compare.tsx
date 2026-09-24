@@ -377,7 +377,7 @@ export function Compare() {
           )}
 
           {withData.length >= 2 && (<>
-            <div className="grid gap-3 xl:grid-cols-3">
+            <div className="grid gap-3 xl:grid-cols-2">
               {/* 1. Attrition rate, everyone from zero, with the gap to the baseline in words */}
               <Card icon={<Scale size={16} />} accent="rose" title="Attrition rate" subtitle={`Resigned as a share of total. Compared with ${base?.label ?? 'the baseline'}.`}>
                 <div className="space-y-2.5">
@@ -430,63 +430,6 @@ export function Compare() {
                   </tbody>
                 </table>
               </Card>
-          {/* Detail table */}
-          <Card icon={<Hourglass size={16} />} accent="orange" title="Side by side" subtitle="Headline numbers. Green = best, red = worst, small text = difference from the baseline.">
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="border-b border-slate-200 dark:border-slate-800">
-                  <tr>
-                    <th className="th">Metric</th>
-                    {groups.map((g) => (
-                      <th key={g.id} className="th whitespace-nowrap text-right align-bottom">
-                        <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: g.color }} />{g.key}
-                        <div className="text-[10px] font-normal normal-case tracking-normal text-slate-400">{periodLabel(g)}</div>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {([
-                    ['Total employees', (d: AttritionResult) => d.kpis.active, 'n', 'none'],
-                    ['Resigned', (d: AttritionResult) => d.kpis.resigned, 'n', 'low'],
-                    ['Attrition %', (d: AttritionResult) => d.kpis.attrition_pct, 'pct', 'low'],
-                    ['Avg months worked (leavers)', (d: AttritionResult) => d.kpis.avg_months, 'n1', 'high'],
-                    ['Median months worked', (d: AttritionResult) => d.kpis.median_months, 'n1', 'high'],
-                    ['Left within 6 months (% of leavers)', (d: AttritionResult) => { const t = d.kpis.resigned || 0; return t ? +((['0-2', '3-6'].reduce((a, b) => a + (d.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0), 0) / t) * 100).toFixed(0) : null; }, 'pct0', 'low'],
-                    ['Top termination reason', (d: AttritionResult) => d.by_reason[0]?.key ?? '-', 's', 'none'],
-                    ['Top job title among leavers', (d: AttritionResult) => [...d.by_job_title].sort((a, b) => b.resigned - a.resigned)[0]?.key ?? '-', 's', 'none'],
-                  ] as const).map(([label, fn, kind, better]) => {
-                    const vals = groups.map((g) => (g.data ? fn(g.data) : null));
-                    const nums = vals.filter((v): v is number => typeof v === 'number');
-                    const mn = nums.length ? Math.min(...nums) : null, mx = nums.length ? Math.max(...nums) : null;
-                    const baseVal = base ? fn(base.data!) : null;
-                    const fmt = (v: number | string | null) => v === null ? '-' : kind === 'pct' ? pct(v as number) : kind === 'pct0' ? `${v}%` : kind === 'n1' ? num(v as number, 1) : kind === 'n' ? num(v as number) : String(v);
-                    return (
-                      <tr key={label} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
-                        <td className="td py-1 text-xs text-slate-600 dark:text-slate-300">{label}</td>
-                        {groups.map((g, i) => {
-                          const v = vals[i];
-                          let tone = '';
-                          if (typeof v === 'number' && better !== 'none' && nums.length > 1 && mn !== mx) {
-                            const isBest = better === 'low' ? v === mn : v === mx;
-                            const isWorst = better === 'low' ? v === mx : v === mn;
-                            tone = isBest ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200' : isWorst ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-200' : '';
-                          }
-                          const dv = typeof v === 'number' && typeof baseVal === 'number' && g.id !== baseId && withData.length >= 2 ? +(v - baseVal).toFixed(kind === 'pct' ? 2 : 1) : null;
-                          return (
-                            <td key={g.id} className={`td whitespace-nowrap py-1 text-right text-xs tabular-nums ${tone}`}>
-                              {fmt(v)}
-                              {dv !== null && dv !== 0 && <div className="text-[10px] opacity-70">{dv > 0 ? '+' : ''}{dv}{kind === 'pct' ? ' pp' : ''} vs base</div>}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
             </div>
           </>)}
 
@@ -567,6 +510,64 @@ export function Compare() {
               )}
             </Card>
           </div>
+
+          {/* Detail table */}
+          <Card icon={<Hourglass size={16} />} accent="orange" title="Side by side" subtitle="Headline numbers. Green = best, red = worst, small text = difference from the baseline.">
+            <div className="overflow-x-auto">
+              <table className="w-full table-fixed"><colgroup><col className="w-64" />{groups.map((g) => <col key={g.id} />)}</colgroup>
+                <thead className="border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="th">Metric</th>
+                    {groups.map((g) => (
+                      <th key={g.id} className="th whitespace-nowrap text-right align-bottom">
+                        <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: g.color }} />{g.key}
+                        <div className="text-[10px] font-normal normal-case tracking-normal text-slate-400">{periodLabel(g)}</div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {([
+                    ['Total employees', (d: AttritionResult) => d.kpis.active, 'n', 'none'],
+                    ['Resigned', (d: AttritionResult) => d.kpis.resigned, 'n', 'low'],
+                    ['Attrition %', (d: AttritionResult) => d.kpis.attrition_pct, 'pct', 'low'],
+                    ['Avg months worked (leavers)', (d: AttritionResult) => d.kpis.avg_months, 'n1', 'high'],
+                    ['Median months worked', (d: AttritionResult) => d.kpis.median_months, 'n1', 'high'],
+                    ['Left within 6 months (% of leavers)', (d: AttritionResult) => { const t = d.kpis.resigned || 0; return t ? +((['0-2', '3-6'].reduce((a, b) => a + (d.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0), 0) / t) * 100).toFixed(0) : null; }, 'pct0', 'low'],
+                    ['Top termination reason', (d: AttritionResult) => d.by_reason[0]?.key ?? '-', 's', 'none'],
+                    ['Top job title among leavers', (d: AttritionResult) => [...d.by_job_title].sort((a, b) => b.resigned - a.resigned)[0]?.key ?? '-', 's', 'none'],
+                  ] as const).map(([label, fn, kind, better]) => {
+                    const vals = groups.map((g) => (g.data ? fn(g.data) : null));
+                    const nums = vals.filter((v): v is number => typeof v === 'number');
+                    const mn = nums.length ? Math.min(...nums) : null, mx = nums.length ? Math.max(...nums) : null;
+                    const baseVal = base ? fn(base.data!) : null;
+                    const fmt = (v: number | string | null) => v === null ? '-' : kind === 'pct' ? pct(v as number) : kind === 'pct0' ? `${v}%` : kind === 'n1' ? num(v as number, 1) : kind === 'n' ? num(v as number) : String(v);
+                    return (
+                      <tr key={label} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
+                        <td className="td py-1 text-xs text-slate-600 dark:text-slate-300">{label}</td>
+                        {groups.map((g, i) => {
+                          const v = vals[i];
+                          let tone = '';
+                          if (typeof v === 'number' && better !== 'none' && nums.length > 1 && mn !== mx) {
+                            const isBest = better === 'low' ? v === mn : v === mx;
+                            const isWorst = better === 'low' ? v === mx : v === mn;
+                            tone = isBest ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200' : isWorst ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-200' : '';
+                          }
+                          const dv = typeof v === 'number' && typeof baseVal === 'number' && g.id !== baseId && withData.length >= 2 ? +(v - baseVal).toFixed(kind === 'pct' ? 2 : 1) : null;
+                          return (
+                            <td key={g.id} className={`td whitespace-nowrap py-1 text-right text-xs tabular-nums ${tone}`}>
+                              {fmt(v)}
+                              {dv !== null && dv !== 0 && <div className="text-[10px] opacity-70">{dv > 0 ? '+' : ''}{dv}{kind === 'pct' ? ' pp' : ''} vs base</div>}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         </>
       )}
     </div>
