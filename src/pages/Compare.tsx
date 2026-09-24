@@ -198,30 +198,12 @@ export function Compare() {
       ratio: bk.attrition_pct > 0 ? +(k.attrition_pct / bk.attrition_pct).toFixed(2) : null,
     };
   };
-  const diffRows = withData.filter((g) => g.id !== baseId).map((g) => ({ id: g.id, label: g.label, color: g.color, pp: delta(g)!.pp }));
-  const bucketOrder = ['0-2', '3-6', '7-12', '13-18', '19-24', '24+'];
-  const BUCKET_COLORS = ['#ef4444', '#f97316', '#f59e0b', '#84cc16', '#10b981', '#14b8a6'];
-  const tenureMix = withData.map((g) => {
-    const total = g.data!.kpis.resigned || 1;
-    const row: Record<string, string | number> = { id: g.id, label: g.label };
-    for (const b of bucketOrder) row[b] = +(((g.data!.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0) / total) * 100).toFixed(1);
-    return row;
-  });
   const earlyShare = (g: typeof groups[number]) => {
     const t = g.data!.kpis.resigned || 0;
     if (!t) return null;
     const early = ['0-2', '3-6'].reduce((a, b) => a + (g.data!.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0), 0);
     return +((early / t) * 100).toFixed(0);
   };
-  const exitTypes = [...new Set(withData.flatMap((g) => g.data!.leavers.map((l) => (l.termination_type ?? '').trim() || '(not recorded)')))];
-  const EXIT_COLORS: Record<string, string> = { Resignation: '#f26b21', Termination: '#ef4444', Absconding: '#8b5cf6', '(not recorded)': '#cbd5e1' };
-  const exitMix = withData.map((g) => {
-    const total = g.data!.leavers.length || 1;
-    const row: Record<string, string | number> = { id: g.id, label: g.label };
-    for (const t of exitTypes) row[t] = +((g.data!.leavers.filter((l) => ((l.termination_type ?? '').trim() || '(not recorded)') === t).length / total) * 100).toFixed(1);
-    return row;
-  });
-
   // Plain-language findings
   const findings: { text: string; tone: 'bad' | 'good' | 'info' }[] = [];
   if (withData.length >= 2) {
@@ -396,47 +378,79 @@ export function Compare() {
 
           {withData.length >= 2 && (
             <div className="grid gap-3 xl:grid-cols-3">
-              <Card icon={<Scale size={16} />} accent="rose" title={`Difference from ${base?.label ?? 'baseline'}`} subtitle="Attrition, in percentage points. Right of zero = worse than baseline.">
-                <div style={{ height: Math.max(150, diffRows.length * 40 + 30) }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={diffRows} layout="vertical" margin={{ top: 4, right: 48, left: 8, bottom: 0 }}>
-                      <CartesianGrid stroke={GRID} horizontal={false} />
-                      <XAxis type="number" tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} unit=" pp" domain={['auto', 'auto']} />
-                      <YAxis type="category" dataKey="label" width={130} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
-                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'rgba(148,163,184,0.12)' }} formatter={(v: number) => [`${v > 0 ? '+' : ''}${v} pp vs ${base?.label}`, 'Difference']} />
-                      <Bar dataKey="pp" radius={[4, 4, 4, 4]} maxBarSize={18}>
-                        {diffRows.map((r) => <Cell key={r.id} fill={r.pp > 0 ? '#ef4444' : r.pp < 0 ? '#10b981' : '#94a3b8'} />)}
-                        <LabelList dataKey="pp" position="right" formatter={(v: number) => `${v > 0 ? '+' : ''}${v}`} style={{ fill: AXIS, fontSize: 11, fontWeight: 600 }} />
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
+              {/* 1. Attrition rate, everyone from zero, with the gap to the baseline in words */}
+              <Card icon={<Scale size={16} />} accent="rose" title="Attrition rate" subtitle={`Resigned as a share of total. Compared with ${base?.label ?? 'the baseline'}.`}>
+                <div className="space-y-2.5">
+                  {withData.map((g) => {
+                    const k = g.data!.kpis;
+                    const dl = delta(g);
+                    const maxPct = Math.max(...withData.map((x) => x.data!.kpis.attrition_pct), 1);
+                    return (
+                      <div key={g.id}>
+                        <div className="mb-0.5 flex items-center justify-between text-xs">
+                          <span className="flex items-center gap-1.5 font-medium"><span className="h-2 w-2 rounded-full" style={{ background: g.color }} />{g.label}{g.id === baseId && <span className="text-[10px] text-slate-400">(baseline)</span>}</span>
+                          <span className="tabular-nums font-semibold">{pct(k.attrition_pct)} <span className="font-normal text-slate-400">({k.resigned} of {k.active})</span></span>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div className="h-full rounded-full" style={{ width: `${(k.attrition_pct / maxPct) * 100}%`, background: g.color }} />
+                        </div>
+                        {dl && (
+                          <div className={`mt-0.5 text-[11px] ${dl.pp > 0 ? 'text-rose-600' : dl.pp < 0 ? 'text-emerald-600' : 'text-slate-400'}`}>
+                            {dl.pp === 0 ? `Same as ${base?.label}` : `${Math.abs(dl.pp).toFixed(1)} points ${dl.pp > 0 ? 'higher' : 'lower'} than ${base?.label}`}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </Card>
-              <Card icon={<Hourglass size={16} />} accent="orange" title="Who is leaving: tenure mix" subtitle="Share of each selection's leavers by months worked. Red/orange = left early.">
-                <div style={{ height: Math.max(150, tenureMix.length * 40 + 30) }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={tenureMix} layout="vertical" margin={{ top: 4, right: 12, left: 8, bottom: 0 }} stackOffset="expand">
-                      <XAxis type="number" tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
-                      <YAxis type="category" dataKey="label" width={130} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
-                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} formatter={(v: number, n: string) => [`${v}%`, `${n} months`]} />
-                      <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v: string) => `${v} mo`} />
-                      {bucketOrder.map((b, i) => <Bar key={b} dataKey={b} stackId="t" fill={BUCKET_COLORS[i]} maxBarSize={18} />)}
-                    </BarChart>
-                  </ResponsiveContainer>
+
+              {/* 2. Early leavers: one number per selection */}
+              <Card icon={<Hourglass size={16} />} accent="orange" title="Left within 6 months" subtitle="Of the people who left, how many had been there less than 6 months. Higher = losing new joiners.">
+                <div className="space-y-2.5">
+                  {withData.map((g) => {
+                    const share = earlyShare(g);
+                    const early = ['0-2', '3-6'].reduce((a, b) => a + (g.data!.tenure_buckets.find((x) => x.bucket === b)?.count ?? 0), 0);
+                    return (
+                      <div key={g.id}>
+                        <div className="mb-0.5 flex items-center justify-between text-xs">
+                          <span className="flex items-center gap-1.5 font-medium"><span className="h-2 w-2 rounded-full" style={{ background: g.color }} />{g.label}</span>
+                          <span className="tabular-nums font-semibold">{share === null ? '-' : `${share}%`} <span className="font-normal text-slate-400">({early} of {g.data!.kpis.resigned})</span></span>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div className="h-full rounded-full" style={{ width: `${share ?? 0}%`, background: (share ?? 0) >= 50 ? '#ef4444' : (share ?? 0) >= 30 ? '#f59e0b' : '#10b981' }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Red = half or more left early. Average months worked: {withData.map((g) => `${g.label} ${num(g.data!.kpis.avg_months, 1)}`).join(' · ')}.</p>
                 </div>
               </Card>
-              <Card icon={<GitCompareArrows size={16} />} accent="violet" title="Exit type mix" subtitle="Resignations vs terminations, as a share of each selection's leavers.">
-                <div style={{ height: Math.max(150, exitMix.length * 40 + 30) }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={exitMix} layout="vertical" margin={{ top: 4, right: 12, left: 8, bottom: 0 }} stackOffset="expand">
-                      <XAxis type="number" tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
-                      <YAxis type="category" dataKey="label" width={130} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
-                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} formatter={(v: number, n: string) => [`${v}%`, n]} />
-                      <Legend wrapperStyle={{ fontSize: 11 }} />
-                      {exitTypes.map((t, i) => <Bar key={t} dataKey={t} stackId="e" fill={EXIT_COLORS[t] ?? PALETTE[(i + 3) % PALETTE.length]} maxBarSize={18} />)}
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+
+              {/* 3. Exit types as plain counts */}
+              <Card icon={<GitCompareArrows size={16} />} accent="violet" title="How they left" subtitle="Resignations, terminations and exits with no type recorded yet in icku.">
+                <table className="w-full">
+                  <thead className="border-b border-slate-200 dark:border-slate-800">
+                    <tr><th className="th">Selection</th><th className="th text-right">Resigned</th><th className="th text-right">Terminated</th><th className="th text-right">Other / not recorded</th></tr>
+                  </thead>
+                  <tbody>
+                    {withData.map((g) => {
+                      const ls = g.data!.leavers;
+                      const res = ls.filter((l) => /resign/i.test(l.termination_type ?? '')).length;
+                      const term = ls.filter((l) => /terminat/i.test(l.termination_type ?? '')).length;
+                      const other = ls.length - res - term;
+                      const p = (n: number) => (ls.length ? ` (${Math.round((n / ls.length) * 100)}%)` : '');
+                      return (
+                        <tr key={g.id} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
+                          <td className="td whitespace-nowrap font-medium"><span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: g.color }} />{g.label}</td>
+                          <td className="td text-right tabular-nums">{res}<span className="text-slate-400">{p(res)}</span></td>
+                          <td className="td text-right tabular-nums">{term}<span className="text-slate-400">{p(term)}</span></td>
+                          <td className="td text-right tabular-nums">{other}<span className="text-slate-400">{p(other)}</span></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </Card>
             </div>
           )}
