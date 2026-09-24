@@ -3,7 +3,9 @@ import { useQueries } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { format } from 'date-fns';
-import { Building2, GitCompareArrows, LineChart as LineIcon, UserCog, Hourglass, Trash2 } from 'lucide-react';
+import { Building2, GitCompareArrows, LineChart as LineIcon, UserCog, Hourglass, Trash2, CopyPlus } from 'lucide-react';
+import { differenceInCalendarDays, subDays } from 'date-fns';
+import { toISO } from '../lib/dates';
 import { supabase, unwrap } from '../lib/supabase';
 import { fmtDate, fromISO, presetRange, PRESET_LABELS, type DatePreset } from '../lib/dates';
 import { num, pct } from '../lib/format';
@@ -22,7 +24,8 @@ type Metric = 'attrition_pct' | 'resigned' | 'active';
 const METRIC_LABEL: Record<Metric, string> = { attrition_pct: 'Attrition %', resigned: 'Resigned', active: 'Total employees' };
 
 /** One thing being compared, with its own period. */
-interface Item { key: string; preset: DatePreset; start: string; end: string }
+interface Item { id: string; key: string; preset: DatePreset; start: string; end: string }
+const newId = () => Math.random().toString(36).slice(2, 8);
 
 function withPreset(it: Item, preset: DatePreset): Item {
   if (preset === 'custom') return { ...it, preset };
@@ -38,7 +41,7 @@ function useCompareState() {
   const gDef = presetRange(gPreset === 'custom' ? 'last_3_months' : gPreset);
   const global = { preset: gPreset, start: get('start', gDef.start), end: get('end', gDef.end) };
   let items: Item[] = [];
-  try { items = JSON.parse(sp.get('items') ?? '[]'); } catch { items = []; }
+  try { items = (JSON.parse(sp.get('items') ?? '[]') as Item[]).map((i) => ({ ...i, id: i.id ?? newId() })); } catch { items = []; }
   const state = {
     tab: get('tab', 'dept') as Tab,
     same: get('same', '1') === '1',
@@ -91,7 +94,7 @@ export function Compare() {
     () => s.items.map((it) => (s.same ? { ...it, preset: s.global.preset, start: s.global.start, end: s.global.end } : it)),
     [s.items, s.same, s.global],
   );
-  const keys = items.map((i) => i.key);
+  const keys = [...new Set(items.map((i) => i.key))];
 
   const options = useMemo(() => {
     if (!opts.data) return [];
@@ -102,17 +105,32 @@ export function Compare() {
 
   const setKeys = (next: string[]) => {
     const kept = s.items.filter((i) => next.includes(i.key));
-    const added = next.filter((k) => !s.items.some((i) => i.key === k)).map((k) => ({ key: k, ...s.global }));
+    const added = next.filter((k) => !s.items.some((i) => i.key === k)).map((k) => ({ id: newId(), key: k, ...s.global }));
     s.set({ items: [...kept, ...added] });
   };
-  const setItem = (key: string, v: { preset: DatePreset; start: string; end: string }) =>
-    s.set({ items: s.items.map((i) => (i.key === key ? { ...i, ...v } : i)) });
-  const removeItem = (key: string) => s.set({ items: s.items.filter((i) => i.key !== key) });
+  const setItem = (id: string, v: { preset: DatePreset; start: string; end: string }) =>
+    s.set({ items: s.items.map((i) => (i.id === id ? { ...i, ...v } : i)) });
+  const removeItem = (id: string) => s.set({ items: s.items.filter((i) => i.id !== id) });
+  /** Same department/manager again, pre-filled with the previous period of equal length. */
+  const duplicateItem = (id: string) => {
+    const src = items.find((i) => i.id === id);
+    if (!src) return;
+    const len = differenceInCalendarDays(fromISO(src.end)!, fromISO(src.start)!) + 1;
+    const end = toISO(subDays(fromISO(src.start)!, 1));
+    const start = toISO(subDays(fromISO(src.start)!, len));
+    const idx = s.items.findIndex((i) => i.id === id);
+    const copy: Item = { id: newId(), key: src.key, preset: 'custom', start, end };
+    const next = [...s.items];
+    next.splice(idx + 1, 0, copy);
+    s.set({ items: next, same: '0' });
+  };
+  const dupKeys = new Set(items.map((i) => i.key).filter((k, i, a) => a.indexOf(k) !== i));
+  const labelOf = (it: Item) => (dupKeys.has(it.key) ? `${it.key} (${format(fromISO(it.start)!, 'MMM yy')} to ${format(fromISO(it.end)!, 'MMM yy')})` : it.key);
 
   // One get_attrition per item (its own period)
   const groupQueries = useQueries({
     queries: items.map((it) => ({
-      queryKey: ['compare-group', s.tab, it.key, it.start, it.end],
+      queryKey: ['compare-group', s.tab, it.key, it.start, it.end, it.id],
       queryFn: async () =>
         unwrap(await supabase.rpc('get_attrition', {
           p_start: it.start, p_end: it.end,
@@ -125,7 +143,7 @@ export function Compare() {
   // One trend per item
   const trendQueries = useQueries({
     queries: items.map((it) => ({
-      queryKey: ['compare-trend', s.tab, it.key, it.start, it.end, s.gran],
+      queryKey: ['compare-trend', s.tab, it.key, it.start, it.end, s.gran, it.id],
       queryFn: async () =>
         unwrap(await supabase.rpc('get_group_trend', {
           p_start: it.start, p_end: it.end, p_group_by: isMgr ? 'reporting_to' : 'department', p_keys: [it.key], p_granularity: s.gran,
@@ -135,13 +153,13 @@ export function Compare() {
   });
 
   const loading = groupQueries.some((q) => q.isLoading);
-  const groups = items.map((it, i) => ({ ...it, color: PALETTE[i % PALETTE.length], data: groupQueries[i]?.data, trend: trendQueries[i]?.data }));
+  const groups = items.map((it, i) => ({ ...it, label: labelOf(it), color: PALETTE[i % PALETTE.length], data: groupQueries[i]?.data, trend: trendQueries[i]?.data }));
   const periodLabel = (it: Item) => `${fmtDate(it.start)} – ${fmtDate(it.end)}`;
   const differentPeriods = !s.same && new Set(items.map((i) => `${i.start}|${i.end}`)).size > 1;
 
   // Over-time rows: by date when periods match, by position ("Month 1, 2, ...") otherwise
   const timeRows = useMemo(() => {
-    const series = groups.map((g) => ({ key: g.key, pts: g.trend?.groups[0]?.series ?? [] }));
+    const series = groups.map((g) => ({ key: g.id, pts: g.trend?.groups[0]?.series ?? [] }));
     if (!series.some((x) => x.pts.length)) return [];
     if (!differentPeriods) {
       const buckets = [...new Set(series.flatMap((x) => x.pts.map((p) => p.bucket)))].sort();
@@ -159,7 +177,7 @@ export function Compare() {
     });
   }, [groups, differentPeriods, s.gran, s.metric]);
 
-  const barRows = groups.filter((g) => g.data).map((g) => ({ key: g.key, color: g.color, period: periodLabel(g), ...g.data!.kpis }));
+  const barRows = groups.filter((g) => g.data).map((g) => ({ key: g.id, label: g.label, color: g.color, period: periodLabel(g), ...g.data!.kpis }));
   const bestPct = barRows.length ? Math.min(...barRows.map((r) => r.attrition_pct)) : null;
   const worstPct = barRows.length ? Math.max(...barRows.map((r) => r.attrition_pct)) : null;
 
@@ -197,22 +215,22 @@ export function Compare() {
           </div>
         </div>
 
-        {!s.same && s.items.length > 0 && (
+        {s.items.length > 0 && (
           <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
             <table className="w-full min-w-[40rem]">
-              <thead className="bg-slate-50 dark:bg-slate-900"><tr><th className="th">{isMgr ? 'Manager' : 'Department'}</th><th className="th">Preset</th><th className="th">From</th><th className="th">To</th><th className="th" /></tr></thead>
+              <thead className="bg-slate-50 dark:bg-slate-900"><tr><th className="th">{isMgr ? 'Manager' : 'Department'}</th><th className="th">{s.same ? 'Period (shared)' : 'Preset'}</th><th className="th">From</th><th className="th">To</th><th className="th text-right">Another period / remove</th></tr></thead>
               <tbody>
                 {s.items.map((it, i) => (
-                  <tr key={it.key} className="border-t border-slate-100 dark:border-slate-800/60">
+                  <tr key={it.id} className="border-t border-slate-100 dark:border-slate-800/60">
                     <td className="td whitespace-nowrap font-medium"><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />{it.key}</td>
                     <td className="td">
-                      <select className="input w-44 py-1 text-xs" value={it.preset} onChange={(e) => setItem(it.key, withPreset(it, e.target.value as DatePreset))}>
+                      <select className="input w-44 py-1 text-xs" disabled={s.same} value={s.same ? s.global.preset : it.preset} onChange={(e) => setItem(it.id, withPreset(it, e.target.value as DatePreset))}>
                         {PRESETS.map((p) => <option key={p} value={p}>{PRESET_LABELS[p]}</option>)}
                       </select>
                     </td>
-                    <td className="td"><input type="date" className="input w-40 py-1 text-xs" value={it.start} max={it.end} onChange={(e) => e.target.value && setItem(it.key, { preset: 'custom', start: e.target.value, end: it.end })} /></td>
-                    <td className="td"><input type="date" className="input w-40 py-1 text-xs" value={it.end} min={it.start} onChange={(e) => e.target.value && setItem(it.key, { preset: 'custom', start: it.start, end: e.target.value })} /></td>
-                    <td className="td text-right"><button className="text-slate-400 hover:text-rose-600" onClick={() => removeItem(it.key)} aria-label="Remove"><Trash2 size={15} /></button></td>
+                    <td className="td"><input type="date" className="input w-40 py-1 text-xs" disabled={s.same} value={s.same ? s.global.start : it.start} max={it.end} onChange={(e) => e.target.value && setItem(it.id, { preset: 'custom', start: e.target.value, end: it.end })} /></td>
+                    <td className="td"><input type="date" className="input w-40 py-1 text-xs" disabled={s.same} value={s.same ? s.global.end : it.end} min={it.start} onChange={(e) => e.target.value && setItem(it.id, { preset: 'custom', start: it.start, end: e.target.value })} /></td>
+                    <td className="td whitespace-nowrap text-right"><button className="mr-2 text-slate-400 hover:text-brand-600" title="Add another period for this one" onClick={() => duplicateItem(it.id)} aria-label="Duplicate"><CopyPlus size={15} /></button><button className="text-slate-400 hover:text-rose-600" onClick={() => removeItem(it.id)} aria-label="Remove"><Trash2 size={15} /></button></td>
                   </tr>
                 ))}
               </tbody>
@@ -239,10 +257,10 @@ export function Compare() {
               const isBest = k && bestPct !== null && k.attrition_pct === bestPct && barRows.length > 1;
               const isWorst = k && worstPct !== null && k.attrition_pct === worstPct && barRows.length > 1 && worstPct !== bestPct;
               return (
-                <div key={g.key} className="card relative overflow-hidden p-3" style={{ borderTopColor: g.color, borderTopWidth: 3 }}>
+                <div key={g.id} className="card relative overflow-hidden p-3" style={{ borderTopColor: g.color, borderTopWidth: 3 }}>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.key}</div>
+                      <div className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.label}</div>
                       <div className="text-[11px] text-slate-500">{periodLabel(g)}</div>
                     </div>
                     {isBest && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200">lowest attrition</span>}
@@ -274,7 +292,7 @@ export function Compare() {
                   <BarChart data={barRows} layout="vertical" margin={{ top: 4, right: 90, left: 8, bottom: 0 }}>
                     <CartesianGrid stroke={GRID} horizontal={false} />
                     <XAxis type="number" tick={{ fill: AXIS, fontSize: 12 }} axisLine={false} tickLine={false} unit="%" />
-                    <YAxis type="category" dataKey="key" width={140} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis type="category" dataKey="label" width={150} tick={{ fill: AXIS, fontSize: 11 }} axisLine={false} tickLine={false} />
                     <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'rgba(148,163,184,0.12)' }}
                       formatter={(v: number, _n, item) => { const r = item.payload as typeof barRows[number]; return [`${Number(v).toFixed(2)}% (${r.resigned} of ${r.active}) · ${r.period}`, 'Attrition']; }} />
                     <Bar dataKey="attrition_pct" radius={[0, 6, 6, 0]} maxBarSize={22}>
@@ -316,12 +334,13 @@ export function Compare() {
                       <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }}
                         formatter={(v: number, n: string, item) => {
                           const row = item.payload as Record<string, string | number>;
-                          const date = differentPeriods && row[`${n}__date`] ? ` (${s.gran === 'month' ? format(fromISO(String(row[`${n}__date`]))!, 'MMM yy') : fmtDate(String(row[`${n}__date`]))})` : '';
+                          const gid = groups.find((g) => g.label === n)?.id ?? n;
+                          const date = differentPeriods && row[`${gid}__date`] ? ` (${s.gran === 'month' ? format(fromISO(String(row[`${gid}__date`]))!, 'MMM yy') : fmtDate(String(row[`${gid}__date`]))})` : '';
                           return [`${s.metric === 'attrition_pct' ? `${Number(v).toFixed(2)}%` : v}${date}`, n];
                         }} />
                       <Legend wrapperStyle={{ fontSize: 12 }} />
                       {groups.map((g) => (
-                        <Line key={g.key} type="monotone" dataKey={g.key} stroke={g.color} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} isAnimationActive={false} />
+                        <Line key={g.id} type="monotone" dataKey={g.id} name={g.label} stroke={g.color} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} isAnimationActive={false} />
                       ))}
                     </LineChart>
                   </ResponsiveContainer>
@@ -338,7 +357,7 @@ export function Compare() {
                   <tr>
                     <th className="th">Metric</th>
                     {groups.map((g) => (
-                      <th key={g.key} className="th whitespace-nowrap text-right">
+                      <th key={g.id} className="th whitespace-nowrap text-right">
                         <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: g.color }} />{g.key}
                         <div className="text-[10px] font-normal normal-case tracking-normal text-slate-400">{periodLabel(g)}</div>
                       </th>
@@ -358,7 +377,7 @@ export function Compare() {
                   ] as const).map(([label, fn]) => (
                     <tr key={label} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
                       <td className="td text-slate-600 dark:text-slate-300">{label}</td>
-                      {groups.map((g) => <td key={g.key} className="td whitespace-nowrap text-right tabular-nums">{g.data ? fn(g.data) : '-'}</td>)}
+                      {groups.map((g) => <td key={g.id} className="td whitespace-nowrap text-right tabular-nums">{g.data ? fn(g.data) : '-'}</td>)}
                     </tr>
                   ))}
                 </tbody>
