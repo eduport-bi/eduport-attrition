@@ -18,8 +18,11 @@ function SyncCard() {
   async function syncNow() {
     setBusy(true);
     try {
-      const r = unwrap(await supabase.rpc('sync_employees_now')) as Record<string, number>;
-      toast.success(`HR sync done: ${r.rows_inserted} new, ${r.rows_updated} updated, ${r.rows_unchanged} unchanged, ${r.rows_rejected} rejected`);
+      const { data, error } = await supabase.functions.invoke('icku-sync', { body: {} });
+      if (error) throw new Error(error.message);
+      const r = data as Record<string, unknown>;
+      if (r.ok === false) throw new Error(String(r.error ?? 'Sync failed'));
+      toast.success(`ICKU sync done: ${r.roster_total ?? 0} on the roster, ${r.former_imported ?? 0} from the exit register`);
       qc.invalidateQueries();
     } catch (e) {
       toast.error((e as Error).message);
@@ -29,20 +32,37 @@ function SyncCard() {
   }
 
   const s = sync.data;
-  const res = (s?.last_result ?? null) as Record<string, number> | null;
+  const res = (s?.last_result ?? null) as Record<string, unknown> | null;
+  const disagreements = (res?.disagreements as { employee_number: string; name: string; keka_exit: string }[] | undefined) ?? [];
+  const expires = res?.key_expires_on as string | undefined;
+  const daysLeft = expires ? Math.ceil((new Date(expires).getTime() - Date.now()) / 86400000) : null;
   return (
     <Card
-      title="HR database sync"
-      subtitle={s ? 'Employees are pulled from the icku HR database every day at 9:00 IST. Termination reasons still come from the export upload below.' : 'Not configured yet. Run supabase/hr_source_01_connect.sql and hr_source_03_sync.sql in the Supabase SQL editor.'}
+      title="ICKU sync"
+      subtitle={s ? 'Roster and Keka exit register are pulled from the ICKU partner API every day at 9:00 IST. Exit reasons still come from the export upload below.' : 'Not configured yet: deploy the icku-sync Edge Function and run the icku_api_sync migration.'}
       actions={s ? <button className="btn-primary" onClick={syncNow} disabled={busy}><DatabaseZap size={16} /> {busy ? 'Syncing...' : 'Sync now'}</button> : undefined}
     >
       {s && (
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           <div><div className="text-xs text-slate-500">Source data as of (IST)</div><div className="font-medium">{s.source_as_of_ist?.replace('T', ' ').slice(0, 16) ?? '-'}</div></div>
           <div><div className="text-xs text-slate-500">Last successful sync</div><div className="font-medium">{s.last_success_at ? new Date(s.last_success_at).toLocaleString() : '-'}</div></div>
-          <div><div className="text-xs text-slate-500">Employees in source</div><div className="font-medium tabular-nums">{res?.rows_total ?? '-'}</div></div>
+          <div><div className="text-xs text-slate-500">Roster / exit register</div><div className="font-medium tabular-nums">{String(res?.roster_total ?? '-')} / {String(res?.former_total ?? '-')}</div></div>
           <div><div className="text-xs text-slate-500">Last run</div><div className={`font-medium ${s.last_error ? 'text-red-600' : 'text-emerald-600'}`}>{s.last_error ? 'Failed' : 'OK'}</div></div>
+          {expires && (
+            <div className={`col-span-full rounded-md px-2 py-1 text-xs ${daysLeft !== null && daysLeft < 30 ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200' : 'text-slate-500'}`}>
+              API grant "{String(res?.grant ?? '')}" expires on {expires}{daysLeft !== null ? ` (${daysLeft} days)` : ''}. Scopes: {(res?.scopes as string[] | undefined)?.join(', ')}.
+              {res?.former_note ? ` ${String(res.former_note)}` : ''}
+            </div>
+          )}
           {s.last_error && <div className="col-span-full rounded-md bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-200">{s.last_error}</div>}
+          {disagreements.length > 0 && (
+            <details className="col-span-full rounded-md bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+              <summary className="cursor-pointer font-medium">{disagreements.length} people Keka lists as exited but ICKU still shows as Working (report to ICKU/HR)</summary>
+              <ul className="mt-1 columns-2 gap-4">
+                {disagreements.map((d) => <li key={d.employee_number}>{d.employee_number} · {d.name} · Keka exit {d.keka_exit}</li>)}
+              </ul>
+            </details>
+          )}
         </div>
       )}
     </Card>
