@@ -94,6 +94,11 @@ Deno.serve(async (req) => {
     // ---- roster (current + exited ICKU accounts)
     const roster = await pageAll<Roster>("/employees?status=all", "employees");
     const byNumber = new Map(roster.map((r) => [r.employeeNumber || r.employeeId, r]));
+
+    // ---- Keka exit register (history); fetched first so roster rows can carry the exit type
+    const hasFormer = scopes.has("former-employee:read");
+    const former = hasFormer ? await pageAll<Former>("/former-employees", "formerEmployees") : [];
+    const exitTypeOf = new Map(former.filter((f) => clean(f.exitType)).map((f) => [f.employeeNumber, clean(f.exitType)]));
     const nameOf = (ep: string | null) => (ep ? byNumber.get(ep)?.name ?? null : null);
     const rosterRows = roster
       .filter((r) => (r.employeeNumber || r.employeeId) && r.joinedOn)
@@ -109,6 +114,7 @@ Deno.serve(async (req) => {
         reporting_to: nameOf(r.reportsTo),
         employment_status: r.status === "Working" ? "Working" : "Exited",
         exit_status: r.status === "Working" ? null : "Exited",
+        ...(exitTypeOf.has(r.employeeNumber || r.employeeId) ? { termination_type: exitTypeOf.get(r.employeeNumber || r.employeeId) } : {}),
         date_joined: r.joinedOn,
         exit_date: r.exitDate,
         source: "icku_roster",
@@ -117,18 +123,15 @@ Deno.serve(async (req) => {
     result.roster_total = roster.length;
     result.roster_skipped_no_join_date = roster.length - rosterRows.length;
 
-    // ---- Keka exit register (history)
-    let formerRows: Record<string, unknown>[] = [];
-    let typeOnly: Record<string, unknown>[] = [];
+    // ---- history rows for leavers who are not in the roster
+    const formerRows: Record<string, unknown>[] = [];
     const disagreements: { employee_number: string; name: string; keka_exit: string }[] = [];
-    if (scopes.has("former-employee:read")) {
-      const former = await pageAll<Former>("/former-employees", "formerEmployees");
+    if (hasFormer) {
       result.former_total = former.length;
       for (const f of former) {
         const inRoster = byNumber.get(f.employeeNumber);
         if (inRoster) {
-          // Roster owns status/dates; Keka contributes the exit type. Flag disagreements, do not resolve them.
-          typeOnly.push({ employee_number: f.employeeNumber, termination_type: clean(f.exitType) });
+          // Roster owns status/dates; Keka contributed the exit type above. Flag disagreements, do not resolve them.
           if (inRoster.status === "Working") disagreements.push({ employee_number: f.employeeNumber, name: f.name, keka_exit: f.exitDate });
           continue;
         }
@@ -151,7 +154,6 @@ Deno.serve(async (req) => {
         });
       }
       // Keka 'email' is a personal mailbox for most leavers: deliberately not stored.
-      typeOnly = typeOnly.filter((t) => t.termination_type);
     } else {
       result.former_note = "Key lacks former-employee:read; history not pulled. Ask the ICKU admin to tick it.";
     }
@@ -168,13 +170,7 @@ Deno.serve(async (req) => {
     };
     await upsert(rosterRows);
     await upsert(formerRows);
-    if (typeOnly.length) {
-      // only fill termination_type where the row exists (roster people): update one by one in bulk via upsert of minimal rows
-      for (const part of chunk(typeOnly)) {
-        const { error } = await admin.from("employees").upsert(part, { onConflict: "employee_number", ignoreDuplicates: false });
-        if (error) throw new Error(`termination_type upsert: ${error.message}`);
-      }
-    }
+    result.roster_with_exit_type = rosterRows.filter((r) => "termination_type" in r).length;
 
     const { count } = await admin.from("employees").select("*", { count: "exact", head: true });
     result.employees_total_after = count;
