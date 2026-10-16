@@ -7,7 +7,7 @@
 // Callers: the daily cron (x-sync-secret) or an admin user (their JWT).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const BASE = Deno.env.get("ICKU_BASE_URL") ?? "https://icku.onrender.com/partner/v1";
+const BASE = Deno.env.get("ICKU_BASE_URL") ?? "https://icku.eduport.in/partner/v1";
 const KEY = Deno.env.get("ICKU_API_KEY") ?? "";
 const SYNC_SECRET = Deno.env.get("SYNC_SECRET") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
