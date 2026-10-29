@@ -109,7 +109,7 @@ export function EmployeeProfile({ employeeNumber, tenure, onClose }: Props) {
 
         {q.isLoading ? (
           <div className="space-y-3 p-6">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
-        ) : q.isError || !e || !l ? (
+        ) : q.isError || !e ? (
           <EmptyState title="Could not load employee" hint={(q.error as Error | undefined)?.message} />
         ) : (
           <div className="space-y-6 p-6">
