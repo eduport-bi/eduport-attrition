@@ -13,6 +13,21 @@ export const supabase = createClient(url, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
 
+/** Call an Edge Function and return its JSON, turning its {error} body into a readable Error. */
+export async function callFn<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(name, { body });
+  if (error) {
+    const ctx = (error as { context?: Response }).context;
+    let msg = error.message;
+    if (ctx && typeof ctx.json === 'function') {
+      try { const j = await ctx.clone().json(); if (j?.error) msg = String(j.error); } catch { /* keep message */ }
+    }
+    throw new Error(msg);
+  }
+  if (data && typeof data === 'object' && 'error' in data && (data as { error?: string }).error) throw new Error((data as { error: string }).error);
+  return data as T;
+}
+
 /** Unwrap a Supabase RPC/query result, throwing a readable Error on failure. */
 export function unwrap<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);

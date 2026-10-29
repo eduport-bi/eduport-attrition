@@ -38,6 +38,10 @@ export interface LeaveSummary {
   paid_days: number;
   unpaid_days: number;
   days_per_month: number | null;
+  pending_days?: number;
+  available_days?: number;
+  entitled_days?: number;
+  as_of?: string;
   by_type: { type: string | null; days: number; requests: number }[];
   by_year: { year: number | null; days: number }[];
   requests: { type: string | null; from: string; to: string; days: number; status: string | null; approved: boolean | null; paid: boolean | null; half_day: boolean | null }[];
@@ -212,6 +216,7 @@ export interface AttendanceDay {
 export interface AttendanceSummary {
   days_present: number;
   days_absent?: number;
+  days_on_leave?: number;
   late_logins: number;
   early_logouts: number;
   missed_checkouts: number;
@@ -228,7 +233,7 @@ export interface EmployeeAttendanceData {
   from: string;
   to: string;
   shift_policy: string | null;
-  reference: { in_min: number | null; out_min: number | null; peers: number | null; source?: string; late_grace_min: number; early_grace_min: number };
+  reference: { in_min: number | null; out_min: number | null; peers: number | null; source?: string; late_grace_min: number; early_grace_min: number; tracked?: boolean | null };
   summary: AttendanceSummary;
   previous: AttendanceSummary;
   days: AttendanceDay[];

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { format, startOfMonth, subMonths } from 'date-fns';
 import { AlarmClockMinus, AlarmClockPlus, CalendarX2, Clock, LogIn, LogOut, TimerOff } from 'lucide-react';
-import { supabase, unwrap } from '../lib/supabase';
+import { callFn } from '../lib/supabase';
 import { fmtDate, fromISO, toISO } from '../lib/dates';
 import { num } from '../lib/format';
 import { EmptyState, Skeleton } from './ui/States';
@@ -39,7 +39,7 @@ export function EmployeeAttendance({ employeeNumber }: { employeeNumber: string 
 
   const q = useQuery<EmployeeAttendanceData>({
     queryKey: ['employee-attendance', employeeNumber, month],
-    queryFn: async () => unwrap(await supabase.rpc('get_employee_attendance', { p_employee_number: employeeNumber, p_month: month })) as EmployeeAttendanceData,
+    queryFn: () => callFn<EmployeeAttendanceData>('icku-employee', { employee_number: employeeNumber, kind: 'attendance', month }),
     staleTime: 5 * 60_000,
   });
   const d = q.data;
@@ -49,7 +49,7 @@ export function EmployeeAttendance({ employeeNumber }: { employeeNumber: string 
   return (
     <section className="card p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-semibold"><Clock size={16} className="text-sky-500" /> Attendance <span className="font-normal text-slate-500">(from icku check-in / check-out)</span></h3>
+        <h3 className="flex items-center gap-2 text-sm font-semibold"><Clock size={16} className="text-sky-500" /> Attendance <span className="font-normal text-slate-500">(live from icku)</span></h3>
         <div className="inline-flex rounded-lg border border-slate-300 p-0.5 text-xs dark:border-slate-700">
           {[0, 1, 2].map((o) => (
             <button key={o} onClick={() => setMonthOffset(o)}
@@ -78,18 +78,18 @@ export function EmployeeAttendance({ employeeNumber }: { employeeNumber: string 
             <Tile icon={<TimerOff size={13} />} label="Missed checkouts" value={d.summary.missed_checkouts} prev={d.previous?.missed_checkouts}
               tone="border-violet-200 bg-violet-50 text-violet-900 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-100" />
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-5">
             <div><div className="text-[11px] uppercase tracking-wide text-slate-500">Days present</div><div className="font-medium">{d.summary.days_present}</div></div>
+            <div><div className="text-[11px] uppercase tracking-wide text-slate-500">On leave</div><div className="font-medium">{d.summary.days_on_leave ?? 0}</div></div>
             <div><div className="text-[11px] uppercase tracking-wide text-slate-500">Avg login</div><div className="font-medium">{hhmm(d.summary.avg_in_min)}</div></div>
             <div><div className="text-[11px] uppercase tracking-wide text-slate-500">Avg logout</div><div className="font-medium">{hhmm(d.summary.avg_out_min)}</div></div>
             <div><div className="text-[11px] uppercase tracking-wide text-slate-500">Avg hours / day</div><div className="font-medium">{num(d.summary.avg_hours, 2)} <span className="text-xs text-slate-500">({num(d.summary.total_hours, 0)} h total)</span></div></div>
           </div>
           <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-            {d.reference.source === 'peer average'
-              ? <>No official times in shift name{d.shift_policy ? ` "${d.shift_policy}"` : ''}; using what {d.reference.peers ?? 0} people on this shift typically do (last 90 days): in <strong>{hhmm(d.reference.in_min)}</strong>, out <strong>{hhmm(d.reference.out_min)}</strong>.</>
-              : <>Official shift{d.shift_policy ? ` "${d.shift_policy}"` : ''}: login by <strong>{hhmm(d.reference.in_min)}</strong>, logout after <strong>{hhmm(d.reference.out_min)}</strong>.</>}
-            {' '}Late = login {d.reference.late_grace_min > 0 ? `more than ${d.reference.late_grace_min} min ` : ''}after {hhmm(d.reference.in_min)}; early = logout {d.reference.early_grace_min > 0 ? `more than ${d.reference.early_grace_min} min ` : ''}before {hhmm(d.reference.out_min)}.
-            {d.summary.lop_days ? ` LOP days this month: ${d.summary.lop_days}.` : ''}
+            {d.reference.source === 'none'
+              ? <>No fixed shift times for this employee (Flexi shift), so late logins and early logouts are not assessed.</>
+              : <>Official shift: login by <strong>{hhmm(d.reference.in_min)}</strong>, logout after <strong>{hhmm(d.reference.out_min)}</strong>. Late = login after {hhmm(d.reference.in_min)}; early = logout before {hhmm(d.reference.out_min)}.</>}
+            {d.reference.tracked === false ? ' No biometric reader is mapped to this employee yet, so missing punches do not mean absence.' : ''}
           </p>
 
           <details className="mt-3">

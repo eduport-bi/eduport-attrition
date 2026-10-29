@@ -3,12 +3,12 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { Briefcase, CalendarCheck, CalendarX, Clock, Mail, MapPin, Users, X, Palmtree, BadgeCheck, Hourglass } from 'lucide-react';
-import { supabase, unwrap } from '../lib/supabase';
+import { callFn, supabase, unwrap } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { num } from '../lib/format';
 import { EmptyState, Skeleton } from './ui/States';
 import { EmployeeAttendance } from './EmployeeAttendance';
-import type { EmployeeProfileData, TenureMethod } from '../lib/types';
+import type { EmployeeProfileData, LeaveSummary, TenureMethod } from '../lib/types';
 
 interface Props {
   employeeNumber: string | null;
@@ -62,9 +62,16 @@ export function EmployeeProfile({ employeeNumber, tenure, onClose }: Props) {
       unwrap(await supabase.rpc('get_employee_detail', { p_employee_number: employeeNumber, p_tenure_method: tenure })) as EmployeeProfileData,
   });
 
+  const lq = useQuery<LeaveSummary>({
+    queryKey: ['employee-leave', employeeNumber],
+    enabled: !!employeeNumber,
+    staleTime: 5 * 60_000,
+    queryFn: () => callFn<LeaveSummary>('icku-employee', { employee_number: employeeNumber, kind: 'leave' }),
+  });
+
   if (!employeeNumber) return null;
   const e = q.data?.employee;
-  const l = q.data?.leave;
+  const l: LeaveSummary | undefined = lq.isError ? { error: (lq.error as Error).message } as LeaveSummary : lq.data;
   const current = e?.is_current ?? true;
   const pie = (l?.by_type ?? []).map((t, i) => ({ name: t.type ?? 'Unspecified', value: t.days, color: PALETTE[i % PALETTE.length] }));
 
@@ -141,8 +148,10 @@ export function EmployeeProfile({ employeeNumber, tenure, onClose }: Props) {
 
               {/* Leave */}
               <section className="card p-4 lg:col-span-3">
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Palmtree size={16} className="text-emerald-500" /> Leave taken <span className="font-normal text-slate-500">(approved, from icku)</span></h3>
-                {l.error ? (
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Palmtree size={16} className="text-emerald-500" /> Leave taken <span className="font-normal text-slate-500">(live from icku{l?.as_of ? `, as of ${fmtDate(l.as_of)}` : ''})</span></h3>
+                {lq.isLoading || !l ? (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>
+                ) : l.error ? (
                   <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">Leave data unavailable: {l.error}</p>
                 ) : (
                   <>
@@ -153,7 +162,7 @@ export function EmployeeProfile({ employeeNumber, tenure, onClose }: Props) {
                         tone="border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-100" />
                       <Tile icon={<BadgeCheck size={13} />} label="Paid / unpaid" value={<span className="text-base">{num(l.paid_days, 1)} / {num(l.unpaid_days, 1)}</span>}
                         tone="border-violet-200 bg-violet-50 text-violet-900 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-100" />
-                      <Tile icon={<Hourglass size={13} />} label="Requests" value={l.approved_requests} sub={`${l.pending_requests} pending · ${l.rejected_requests} rejected`}
+                      <Tile icon={<Hourglass size={13} />} label="Available now" value={num(l.available_days ?? 0, 1)} sub={`${num(l.pending_days ?? 0, 1)} pending · ${num(l.entitled_days ?? 0, 1)} entitled this leave year`}
                         tone="border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100" />
                     </div>
 
@@ -192,7 +201,7 @@ export function EmployeeProfile({ employeeNumber, tenure, onClose }: Props) {
                             <div className="flex flex-wrap gap-1.5">
                               {l.by_year.map((y) => (
                                 <span key={y.year ?? 0} className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                                  {y.year ?? '-'}: <strong>{num(y.days, 1)}</strong> d
+                                  {y.year ? `${y.year}–${String(y.year + 1).slice(2)}` : '-'}: <strong>{num(y.days, 1)}</strong> d
                                 </span>
                               ))}
                             </div>
