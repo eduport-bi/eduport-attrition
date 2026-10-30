@@ -1,8 +1,9 @@
 """
 Eduport attrition risk model.
 
-Reads employees, attendance and leave from the Supabase project (which mirrors
-the icku HR database through the hr_src foreign schema), builds point-in-time
+Reads employees (synced from the ICKU partner API) plus the local mirror of
+ICKU attendance and leave (public.attendance_days / public.leave_days, filled
+daily by the icku-attendance-sync Edge Function), builds point-in-time
 snapshots, trains an XGBoost classifier to predict "resigns within HORIZON
 days", scores every current employee, explains each score with SHAP, and
 writes the results to public.attrition_risk / public.attrition_model_runs.
@@ -31,7 +32,8 @@ warnings.filterwarnings("ignore")
 
 HORIZONS = [45, 60, 90]    # candidate label horizons (days); the best on validation is kept
 SNAPSHOT_STEP_DAYS = 3     # one training snapshot every 3 days
-MIN_HISTORY_DAYS = 30      # need this much attendance history before the first snapshot
+HISTORY_DAYS = 730         # train on snapshots from the last two years of employee history
+COVERAGE_DAYS = 30         # attendance / leave features are unknown (NaN) until the mirror has this much history
 MODEL_VERSION = "xgb-v2"
 N_SEEDS = 3                # final scores are the average of this many models
 PARAM_GRID = [             # small, time-validated search
@@ -66,46 +68,30 @@ def load(conn) -> dict[str, pd.DataFrame]:
             from public.employees
             where employee_number is not null and date_joined is not null
         """,
-        "dir": """
-            select coalesce(nullif(trim(employee_number), ''), employee_number_key) as employee_number,
-                   band, pay_grade, notice_period, shift_policy, weekly_off_policy
-            from hr_src.employee_directory
-        """,
         "att": """
-            select coalesce(nullif(trim(employee_number), ''), employee_number_key) as employee_number,
-                   work_date, has_attendance_record, is_voided, attendance_status,
-                   check_in_min, check_out_min, hours_worked, missed_checkout_detected,
-                   coalesce(hr_override_lop_days, 0) + coalesce(missed_checkout_lop_days, 0) as lop_days
-            from hr_src.attendance_day
-            where work_date is not null
+            select employee_number, work_date, state, clock_in_min, clock_out_min, hours::float as hours, half_day
+            from public.attendance_days
         """,
         "leave": """
-            select coalesce(nullif(trim(employee_number), ''), employee_number_key) as employee_number,
-                   from_date, to_date, days_spent, status, is_approved, is_paid_leave, leave_type_name,
-                   created_at_ist::date as created_on
-            from hr_src.leave_request
-            where from_date is not null
-        """,
-        "pen": """
-            select coalesce(nullif(trim(employee_number), ''), employee_number_key) as employee_number,
-                   penalty_date, coalesce(lop_days, 0) as lop_days, penalty_kind
-            from hr_src.attendance_penalty
-            where penalty_date is not null
-        """,
-        "reg": """
-            select coalesce(nullif(trim(employee_number), ''), employee_number_key) as employee_number,
-                   request_date, status
-            from hr_src.attendance_regularization
-            where request_date is not null
+            select employee_number, leave_date, half, until
+            from public.leave_days
         """,
     }
     out = {}
     for k, sql in q.items():
         out[k] = pd.read_sql(sql, conn)
         print(f"loaded {k}: {len(out[k])} rows")
-    for k, col in [("emp", "date_joined"), ("emp", "exit_date"), ("att", "work_date"), ("leave", "from_date"),
-                   ("leave", "to_date"), ("leave", "created_on"), ("pen", "penalty_date"), ("reg", "request_date")]:
+    for k, col in [("emp", "date_joined"), ("emp", "exit_date"), ("att", "work_date"), ("leave", "leave_date"), ("leave", "until")]:
         out[k][col] = pd.to_datetime(out[k][col], errors="coerce")
+    att = out["att"]
+    att["present"] = att.state.eq("present")
+    att["missed_checkout"] = att.present & att.clock_in_min.notna() & att.clock_out_min.isna()
+    lv = out["leave"]
+    lv["days"] = np.where(lv.half.fillna(False), 0.5, 1.0)
+    lv["until"] = lv.until.fillna(lv.leave_date)
+    out["att_start"] = att.work_date.min() if len(att) else None
+    out["leave_start"] = lv.leave_date.min() if len(lv) else None
+    print(f"attendance mirror from {out['att_start']}, leave mirror from {out['leave_start']}")
     return out
 
 
@@ -127,9 +113,6 @@ def features_at(T: pd.Timestamp, d: dict[str, pd.DataFrame]) -> pd.DataFrame:
     f["as_of"] = T
     f["tenure_months"] = ((T - active.date_joined).dt.days / 30.44).round(1).values
 
-    # Static extras from the directory
-    f = f.merge(d["dir"].drop_duplicates("employee_number"), on="employee_number", how="left")
-
     # Team / department context (exits in the last 90 days among the same manager / department)
     recent_exits = emp[(emp.exit_date < T) & (emp.exit_date >= T - pd.Timedelta(days=90))]
     f["team_size"] = f.reporting_to.map(active.groupby("reporting_to").size()).fillna(0)
@@ -140,50 +123,50 @@ def features_at(T: pd.Timestamp, d: dict[str, pd.DataFrame]) -> pd.DataFrame:
     f["dept_exit_rate_90"] = (f["dept_exits_90"] / f.department.map(dept_size).replace(0, np.nan)).fillna(0)
     f["team_exit_rate_90"] = (f["team_exits_90"] / f["team_size"].replace(0, np.nan)).fillna(0)
 
-    # Attendance
+    # Attendance (ICKU mirror, from Aug 2026). Unknown (NaN) for snapshots before the mirror has history.
     att = d["att"]
-    att = att[~att.is_voided.fillna(False)]
-    for days in (30, 90):
-        w = window(att, "work_date", T, days)
-        g = w.groupby("employee_number")
-        rec = w[w.has_attendance_record.fillna(False)]
-        gr = rec.groupby("employee_number")
-        f[f"att_days_{days}"] = f.employee_number.map(gr.size()).fillna(0)
-        f[f"att_hours_mean_{days}"] = f.employee_number.map(gr.hours_worked.mean())
-        f[f"att_checkin_std_{days}"] = f.employee_number.map(gr.check_in_min.std())
-        f[f"att_missed_checkout_{days}"] = f.employee_number.map(gr.missed_checkout_detected.sum()).fillna(0)
-        f[f"att_lop_days_{days}"] = f.employee_number.map(g.lop_days.sum()).fillna(0)
-        f[f"att_absent_marked_{days}"] = f.employee_number.map(
-            w[w.attendance_status.fillna("").str.contains("absent|lop|leave", case=False)].groupby("employee_number").size()).fillna(0)
-    # Personal lateness: check-in later than own 90-day median by 30+ minutes
-    w90 = window(att, "work_date", T, 90)
-    w90 = w90[w90.has_attendance_record.fillna(False) & w90.check_in_min.notna()]
-    med = w90.groupby("employee_number").check_in_min.median()
-    w30 = window(w90, "work_date", T, 30).copy()
-    w30["late"] = w30.check_in_min > (w30.employee_number.map(med) + 30)
-    f["att_late_days_30"] = f.employee_number.map(w30.groupby("employee_number").late.sum()).fillna(0)
-    f["att_hours_trend"] = f["att_hours_mean_30"] - f["att_hours_mean_90"]
-    f["att_days_trend"] = f["att_days_30"] - f["att_days_90"] / 3.0
-    last_rec = att[(att.work_date < T) & att.has_attendance_record.fillna(False)].groupby("employee_number").work_date.max()
-    f["days_since_last_attendance"] = (T - f.employee_number.map(last_rec)).dt.days
-
-    # Rhythm: when do they arrive/leave, how steady is the working day, very recent trend
-    f["att_checkin_mean_30"] = f.employee_number.map(w30.groupby("employee_number").check_in_min.mean())
-    f["att_checkout_mean_30"] = f.employee_number.map(w30.groupby("employee_number").check_out_min.mean())
-    f["att_hours_std_30"] = f.employee_number.map(w30.groupby("employee_number").hours_worked.std())
-    w7 = window(att, "work_date", T, 7)
-    w7 = w7[w7.has_attendance_record.fillna(False)]
-    f["att_days_7"] = f.employee_number.map(w7.groupby("employee_number").size()).fillna(0)
-    f["att_hours_mean_7"] = f.employee_number.map(w7.groupby("employee_number").hours_worked.mean())
-    f["att_hours_trend_7"] = f["att_hours_mean_7"] - f["att_hours_mean_90"]
-    # Monday/Friday share of absent-marked days (long-weekend pattern)
-    abs90 = window(att, "work_date", T, 90)
-    abs90 = abs90[abs90.attendance_status.fillna("").str.contains("absent|lop", case=False)]
-    if len(abs90):
-        monfri = abs90[abs90.work_date.dt.weekday.isin([0, 4])].groupby("employee_number").size()
-        f["att_monfri_absent_share_90"] = (f.employee_number.map(monfri).fillna(0) / f["att_absent_marked_90"].replace(0, np.nan)).fillna(0)
+    if d["att_start"] is not None and (T - pd.Timedelta(days=COVERAGE_DAYS)) >= d["att_start"]:
+        for days in (30, 90):
+            w = window(att, "work_date", T, days)
+            rec = w[w.present]
+            gr = rec.groupby("employee_number")
+            f[f"att_days_{days}"] = f.employee_number.map(gr.size()).fillna(0)
+            f[f"att_hours_mean_{days}"] = f.employee_number.map(gr.hours.mean())
+            f[f"att_checkin_std_{days}"] = f.employee_number.map(gr.clock_in_min.std())
+            f[f"att_missed_checkout_{days}"] = f.employee_number.map(gr.missed_checkout.sum()).fillna(0)
+            f[f"att_absent_marked_{days}"] = f.employee_number.map(w[w.state.isin(["absent", "on-leave"])].groupby("employee_number").size()).fillna(0)
+            f[f"att_absent_{days}"] = f.employee_number.map(w[w.state.eq("absent")].groupby("employee_number").size()).fillna(0)
+        # Personal lateness: check-in later than own 90-day median by 30+ minutes
+        w90 = window(att, "work_date", T, 90)
+        w90 = w90[w90.present & w90.clock_in_min.notna()]
+        med = w90.groupby("employee_number").clock_in_min.median()
+        w30 = window(w90, "work_date", T, 30).copy()
+        w30["late"] = w30.clock_in_min > (w30.employee_number.map(med) + 30)
+        f["att_late_days_30"] = f.employee_number.map(w30.groupby("employee_number").late.sum()).fillna(0)
+        f["att_hours_trend"] = f["att_hours_mean_30"] - f["att_hours_mean_90"]
+        f["att_days_trend"] = f["att_days_30"] - f["att_days_90"] / 3.0
+        last_rec = att[(att.work_date < T) & att.present].groupby("employee_number").work_date.max()
+        f["days_since_last_attendance"] = (T - f.employee_number.map(last_rec)).dt.days
+        # Rhythm: when do they arrive/leave, how steady is the working day, very recent trend
+        f["att_checkin_mean_30"] = f.employee_number.map(w30.groupby("employee_number").clock_in_min.mean())
+        f["att_checkout_mean_30"] = f.employee_number.map(w30.groupby("employee_number").clock_out_min.mean())
+        f["att_hours_std_30"] = f.employee_number.map(w30.groupby("employee_number").hours.std())
+        w7 = window(att, "work_date", T, 7)
+        w7 = w7[w7.present]
+        f["att_days_7"] = f.employee_number.map(w7.groupby("employee_number").size()).fillna(0)
+        f["att_hours_mean_7"] = f.employee_number.map(w7.groupby("employee_number").hours.mean())
+        f["att_hours_trend_7"] = f["att_hours_mean_7"] - f["att_hours_mean_90"]
+        # Monday/Friday share of absent days (long-weekend pattern)
+        abs90 = window(att, "work_date", T, 90)
+        abs90 = abs90[abs90.state.eq("absent")]
+        if len(abs90):
+            monfri = abs90[abs90.work_date.dt.weekday.isin([0, 4])].groupby("employee_number").size()
+            f["att_monfri_absent_share_90"] = (f.employee_number.map(monfri).fillna(0) / f["att_absent_90"].replace(0, np.nan)).fillna(0)
+        else:
+            f["att_monfri_absent_share_90"] = 0.0
     else:
-        f["att_monfri_absent_share_90"] = 0.0
+        for c in ATT_COLS:
+            f[c] = np.nan
 
     # Cohort effect: how much of the person's own joining month has already left
     cohort = emp.date_joined.dt.to_period("M")
@@ -199,48 +182,43 @@ def features_at(T: pd.Timestamp, d: dict[str, pd.DataFrame]) -> pd.DataFrame:
     title_exits = recent_exits.groupby("job_title").size()
     f["title_exit_rate_90"] = (f.job_title.map(title_exits).fillna(0) / f.job_title.map(title_size).replace(0, np.nan)).fillna(0)
 
-    # Leave (approved unless stated)
+    # Approved leave (ICKU mirror: one row per person per day on leave). Unknown before coverage.
     lv = d["leave"]
-    lv_seen = lv[(lv.created_on.fillna(lv.from_date) < T)]
-    appr = lv_seen[lv_seen.is_approved.fillna(False)]
-    for days in (30, 90, 180):
-        w = window(appr, "from_date", T, days)
-        g = w.groupby("employee_number")
-        f[f"leave_days_{days}"] = f.employee_number.map(g.days_spent.sum()).fillna(0)
-        f[f"leave_requests_{days}"] = f.employee_number.map(g.size()).fillna(0)
-        f[f"leave_unpaid_days_{days}"] = f.employee_number.map(w[w.is_paid_leave == False].groupby("employee_number").days_spent.sum()).fillna(0)  # noqa: E712
-        f[f"leave_sick_days_{days}"] = f.employee_number.map(
-            w[w.leave_type_name.fillna("").str.contains("sick|medical", case=False)].groupby("employee_number").days_spent.sum()).fillna(0)
-    w90 = window(lv_seen, "from_date", T, 90)
-    f["leave_rejected_90"] = f.employee_number.map(w90[w90.status.fillna("").str.contains("reject", case=False)].groupby("employee_number").size()).fillna(0)
-    f["leave_pending_90"] = f.employee_number.map(w90[w90.status.fillna("").str.contains("pending", case=False)].groupby("employee_number").size()).fillna(0)
-    f["leave_types_90"] = f.employee_number.map(w90.groupby("employee_number").leave_type_name.nunique()).fillna(0)
-    last_leave = appr[appr.from_date < T].groupby("employee_number").from_date.max()
-    f["days_since_last_leave"] = (T - f.employee_number.map(last_leave)).dt.days
-    f["leave_trend"] = f["leave_days_30"] - f["leave_days_90"] / 3.0
-    f["leave_per_tenure_month"] = f["leave_days_180"] / f["tenure_months"].clip(lower=1)
-    # Leave already booked ahead (known at T): people planning to stay tend to book; leavers often stop
-    ahead = appr[(appr.from_date >= T) & (appr.from_date < T + pd.Timedelta(days=30))]
-    f["leave_booked_next_30"] = f.employee_number.map(ahead.groupby("employee_number").days_spent.sum()).fillna(0)
-    f["leave_days_30_vs_180"] = f["leave_days_30"] - f["leave_days_180"] / 6.0
-
-    # Penalties / regularisation requests
-    pen30 = window(d["pen"], "penalty_date", T, 30)
-    f["penalty_lop_days_30"] = f.employee_number.map(pen30.groupby("employee_number").lop_days.sum())
-    reg30 = window(d["reg"], "request_date", T, 30)
-    f["regularisation_requests_30"] = f.employee_number.map(reg30.groupby("employee_number").size())
+    if d["leave_start"] is not None and (T - pd.Timedelta(days=COVERAGE_DAYS)) >= d["leave_start"]:
+        for days in (30, 90, 180):
+            w = window(lv, "leave_date", T, days)
+            g = w.groupby("employee_number")
+            f[f"leave_days_{days}"] = f.employee_number.map(g.days.sum()).fillna(0)
+            f[f"leave_requests_{days}"] = f.employee_number.map(g.until.nunique()).fillna(0)
+        last_leave = lv[lv.leave_date < T].groupby("employee_number").leave_date.max()
+        f["days_since_last_leave"] = (T - f.employee_number.map(last_leave)).dt.days
+        f["leave_trend"] = f["leave_days_30"] - f["leave_days_90"] / 3.0
+        f["leave_per_tenure_month"] = f["leave_days_180"] / f["tenure_months"].clip(lower=1)
+        f["leave_days_30_vs_180"] = f["leave_days_30"] - f["leave_days_180"] / 6.0
+        w = window(lv, "leave_date", T, 90)
+        runs = w.groupby(["employee_number", "until"]).days.sum()
+        f["leave_longest_run_90"] = f.employee_number.map(runs.groupby(level=0).max()).fillna(0)
+    else:
+        for c in LEAVE_COLS:
+            f[c] = np.nan
 
     # Exit date carried along; the label for a given horizon is derived in main()
     f["exit_date"] = f.employee_number.map(active.set_index("employee_number").exit_date).values
     return f
 
 
+ATT_COLS = [f"att_{m}_{n}" for n in (30, 90) for m in ("days", "hours_mean", "checkin_std", "missed_checkout", "absent_marked", "absent")] + [
+    "att_late_days_30", "att_hours_trend", "att_days_trend", "days_since_last_attendance", "att_checkin_mean_30",
+    "att_checkout_mean_30", "att_hours_std_30", "att_days_7", "att_hours_mean_7", "att_hours_trend_7", "att_monfri_absent_share_90"]
+LEAVE_COLS = [f"leave_{m}_{n}" for n in (30, 90, 180) for m in ("days", "requests")] + [
+    "days_since_last_leave", "leave_trend", "leave_per_tenure_month", "leave_days_30_vs_180", "leave_longest_run_90"]
+
+
 def label_for(f: pd.DataFrame, horizon: int) -> pd.Series:
     return (f.exit_date.notna() & (f.exit_date > f.as_of) & (f.exit_date <= f.as_of + pd.Timedelta(days=horizon))).astype(int)
 
 
-CATEGORICAL = ["department", "sub_department", "job_title", "worker_type", "time_type", "location", "band", "pay_grade",
-               "notice_period", "shift_policy", "weekly_off_policy"]
+CATEGORICAL = ["department", "sub_department", "job_title", "worker_type", "time_type", "location"]
 DROP = ["employee_number", "reporting_to", "as_of", "label", "exit_date"]
 
 
@@ -266,7 +244,7 @@ PRETTY = {
     "att_hours_mean_30": "Avg hours/day, last 30d", "att_hours_mean_90": "Avg hours/day, last 90d",
     "att_checkin_std_30": "Check-in irregularity, last 30d", "att_checkin_std_90": "Check-in irregularity, last 90d",
     "att_missed_checkout_30": "Missed checkouts, last 30d", "att_missed_checkout_90": "Missed checkouts, last 90d",
-    "att_lop_days_30": "LOP days (attendance), last 30d", "att_lop_days_90": "LOP days (attendance), last 90d",
+    "att_absent_30": "Absent days, last 30d", "att_absent_90": "Absent days, last 90d", "leave_longest_run_90": "Longest leave run, last 90d",
     "att_absent_marked_30": "Absent-marked days, last 30d", "att_absent_marked_90": "Absent-marked days, last 90d",
     "att_late_days_30": "Late check-ins, last 30d", "att_hours_trend": "Change in daily hours (30d vs 90d)",
     "att_days_trend": "Change in attendance (30d vs 90d)", "days_since_last_attendance": "Days since last attendance",
@@ -305,8 +283,7 @@ def main() -> None:
     with psycopg.connect(**CONN) as conn:
         d = load(conn)
 
-    att_start = d["att"].work_date.min()
-    first_snapshot = (att_start + pd.Timedelta(days=MIN_HISTORY_DAYS)).normalize()
+    first_snapshot = (today - pd.Timedelta(days=HISTORY_DAYS)).normalize()
     # Build features once for every possible snapshot (up to the shortest horizon); labels vary by horizon.
     all_snaps = pd.date_range(first_snapshot, (today - pd.Timedelta(days=min(HORIZONS))).normalize(), freq=f"{SNAPSHOT_STEP_DAYS}D")
     if len(all_snaps) < 6:
@@ -402,7 +379,9 @@ def main() -> None:
     imp.index = [pretty(c) for c in imp.index]
     top_imp = [{"feature": k, "gain": round(float(v), 3)} for k, v in imp.sort_values(ascending=False).head(15).items()]
     HORIZON_DAYS = H
-    notes = (f"attendance from {att_start.date()}, leave from {d['leave'].from_date.min().date()}; "
+    att_from = d["att_start"].date() if d["att_start"] is not None else "n/a"
+    lv_from = d["leave_start"].date() if d["leave_start"] is not None else "n/a"
+    notes = (f"attendance mirror from {att_from}, leave mirror from {lv_from}; "
              f"chose horizon {H}d, grid {best['gi']} {chosen}, {N_SEEDS}-seed ensemble, snapshots every {SNAPSHOT_STEP_DAYS}d")
 
     # Write back
