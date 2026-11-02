@@ -8,3 +8,4 @@ dist
 supabase/.temp
 .wrangler
 exports/
+handover/
