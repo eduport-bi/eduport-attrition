@@ -26,6 +26,7 @@ export function FilterBar() {
         <MultiSelect
           className="lg:col-span-3"
           label="Department"
+          emptyMeansAll
           options={(opts.data?.departments ?? []).map((d) => ({ value: d }))}
           value={filters.departments}
           onChange={(v) => update({ departments: v })}
@@ -34,6 +35,7 @@ export function FilterBar() {
         <MultiSelect
           className="lg:col-span-2"
           label="Sub Department"
+          emptyMeansAll
           options={(opts.data?.sub_departments ?? []).map((d) => ({ value: d }))}
           value={filters.subDepartments}
           onChange={(v) => update({ subDepartments: v })}
@@ -42,6 +44,7 @@ export function FilterBar() {
         <MultiSelect
           className="lg:col-span-2"
           label="Manager"
+          emptyMeansAll
           options={(opts.data?.managers ?? []).map((m) => ({ value: m.name, hint: `${m.resigned} resigned · ${m.headcount}` }))}
           value={filters.managers}
           onChange={(v) => update({ managers: v })}

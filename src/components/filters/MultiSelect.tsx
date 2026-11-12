@@ -12,16 +12,24 @@ interface Props {
   disabled?: boolean;
   loading?: boolean;
   className?: string;
+  /**
+   * The empty selection means "everything" (filters). The list then shows every box ticked,
+   * unticking one keeps all the others, and ticking everything again goes back to "All".
+   * Leave off where an empty selection means "nothing chosen yet" (e.g. Compare).
+   */
+  emptyMeansAll?: boolean;
 }
 
-/** Searchable multi-select with checkboxes. Empty selection means "All". */
-export function MultiSelect({ label, options, value, onChange, placeholder = 'All', disabled, loading, className = '' }: Props) {
+/** Searchable multi-select with checkboxes. */
+export function MultiSelect({ label, options, value, onChange, placeholder = 'All', disabled, loading, className = '', emptyMeansAll = false }: Props) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
+  // emptyMeansAll only: the user pressed Clear, so show nothing ticked until they tick something.
+  const [cleared, setCleared] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setCleared(false); return; }
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
@@ -40,16 +48,33 @@ export function MultiSelect({ label, options, value, onChange, placeholder = 'Al
   }, [options, q]);
 
   const selected = new Set(value);
+  /** Everything counts as ticked: nothing is selected and that means "All". */
+  const allImplicit = emptyMeansAll && value.length === 0 && !cleared;
+  const isOn = (v: string) => allImplicit || selected.has(v);
+
+  /** In emptyMeansAll mode, a selection that covers every option is stored as [] ("All"). */
+  const commit = (next: string[]) => {
+    if (emptyMeansAll) {
+      const set = new Set(next);
+      if (options.length > 0 && options.every((o) => set.has(o.value))) { setCleared(false); onChange([]); return; }
+      if (next.length === 0) setCleared(true); // last box unticked: show none ticked while the list is open
+    }
+    onChange(next);
+  };
+
   const toggle = (v: string) => {
+    if (allImplicit) { commit(options.map((o) => o.value).filter((x) => x !== v)); return; } // untick one out of "All"
     const next = new Set(selected);
     if (next.has(v)) next.delete(v); else next.add(v);
-    onChange([...next]);
+    commit([...next]);
   };
 
   const summary =
     value.length === 0 ? placeholder
     : value.length === 1 ? (options.find((o) => o.value === value[0])?.label ?? value[0])
     : `${value.length} selected`;
+
+  const hasUnticked = filtered.some((o) => !isOn(o.value));
 
   return (
     <div ref={ref} className={`relative ${className}`}>
@@ -68,10 +93,10 @@ export function MultiSelect({ label, options, value, onChange, placeholder = 'Al
             <span
               role="button"
               tabIndex={0}
-              onClick={(e) => { e.stopPropagation(); onChange([]); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onChange([]); } }}
+              onClick={(e) => { e.stopPropagation(); setCleared(false); onChange([]); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setCleared(false); onChange([]); } }}
               className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
-              aria-label={`Clear ${label}`}
+              aria-label={emptyMeansAll ? `Show all ${label}` : `Clear ${label}`}
             >
               <X size={14} />
             </span>
@@ -91,26 +116,51 @@ export function MultiSelect({ label, options, value, onChange, placeholder = 'Al
               placeholder="Search..."
               className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
             />
-            {filtered.length > 0 && filtered.some((o) => !selected.has(o.value)) && (
-              <button
-                type="button"
-                onClick={() => onChange([...new Set([...value, ...filtered.map((o) => o.value)])])}
-                className="whitespace-nowrap text-xs text-brand-600 hover:underline"
-                title={q ? 'Select all matching' : 'Select all'}
-              >
-                {q ? 'All matching' : 'Select all'}
-              </button>
-            )}
-            {value.length > 0 && (
-              <button type="button" onClick={() => onChange([])} className="text-xs text-slate-500 hover:underline">
-                Clear
-              </button>
+            {emptyMeansAll ? (
+              <>
+                {q && filtered.length > 0 && (
+                  <button type="button" onClick={() => commit(filtered.map((o) => o.value))}
+                    className="whitespace-nowrap text-xs text-brand-600 hover:underline" title="Tick only the matching items">
+                    Only matching
+                  </button>
+                )}
+                {!q && hasUnticked && (
+                  <button type="button" onClick={() => { setCleared(false); onChange([]); }}
+                    className="whitespace-nowrap text-xs text-brand-600 hover:underline" title="Tick everything">
+                    Select all
+                  </button>
+                )}
+                {(allImplicit || value.length > 0) && (
+                  <button type="button" onClick={() => { setCleared(true); onChange([]); }}
+                    className="text-xs text-slate-500 hover:underline" title="Untick everything, then tick the ones you want">
+                    Clear
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                {filtered.length > 0 && filtered.some((o) => !selected.has(o.value)) && (
+                  <button
+                    type="button"
+                    onClick={() => onChange([...new Set([...value, ...filtered.map((o) => o.value)])])}
+                    className="whitespace-nowrap text-xs text-brand-600 hover:underline"
+                    title={q ? 'Select all matching' : 'Select all'}
+                  >
+                    {q ? 'All matching' : 'Select all'}
+                  </button>
+                )}
+                {value.length > 0 && (
+                  <button type="button" onClick={() => onChange([])} className="text-xs text-slate-500 hover:underline">
+                    Clear
+                  </button>
+                )}
+              </>
             )}
           </div>
           <ul role="listbox" className="max-h-64 overflow-auto py-1 text-sm">
             {filtered.length === 0 && <li className="px-3 py-2 text-slate-500">No matches</li>}
             {filtered.map((o) => {
-              const on = selected.has(o.value);
+              const on = isOn(o.value);
               return (
                 <li
                   key={o.value}
@@ -128,6 +178,11 @@ export function MultiSelect({ label, options, value, onChange, placeholder = 'Al
               );
             })}
           </ul>
+          {emptyMeansAll && cleared && value.length === 0 && (
+            <p className="border-t border-slate-200 px-3 py-1.5 text-[11px] text-slate-500 dark:border-slate-700">
+              Nothing ticked shows everything. Tick the ones you want.
+            </p>
+          )}
         </div>
       )}
     </div>
