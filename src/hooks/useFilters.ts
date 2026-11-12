@@ -12,6 +12,8 @@ export interface Filters {
   start: string; // used when preset === 'custom'
   end: string;
   tenure: TenureMethod;
+  /** false = leave out employees reporting to a training-team manager. Default true. */
+  includeTraining: boolean;
 }
 
 const PRESETS: DatePreset[] = ['this_month', 'last_month', 'last_3_months', 'last_6_months', 'this_fy', 'months', 'custom'];
@@ -20,7 +22,7 @@ export const DEFAULT_PRESET: DatePreset = 'last_3_months';
 
 /**
  * Filter state lives entirely in the URL query string so any view is shareable.
- *   ?dept=A&dept=B&sub=X&mgr=Y&preset=custom&start=2026-04-01&end=2026-05-31&tenure=calendar
+ *   ?dept=A&dept=B&sub=X&mgr=Y&preset=custom&start=2026-04-01&end=2026-05-31&tenure=calendar&tt=0
  */
 export function useFilters() {
   const [params, setParams] = useSearchParams();
@@ -39,6 +41,7 @@ export function useFilters() {
       start: params.get('start') ?? def.start,
       end: params.get('end') ?? def.end,
       tenure: tenureRaw && TENURES.includes(tenureRaw) ? tenureRaw : 'calendar',
+      includeTraining: params.get('tt') !== '0',
     };
   }, [params]);
 
@@ -82,6 +85,10 @@ export function useFilters() {
         if (patch.tenure === 'calendar') next.delete('tenure');
         else next.set('tenure', patch.tenure);
       }
+      if (patch.includeTraining !== undefined) {
+        if (patch.includeTraining) next.delete('tt');
+        else next.set('tt', '0');
+      }
       // Cascade: changing departments clears sub-departments and managers,
       // changing sub-departments clears managers.
       if (patch.departments !== undefined) {
@@ -102,7 +109,8 @@ export function useFilters() {
     !filters.subDepartments.length &&
     !filters.managers.length &&
     filters.preset === DEFAULT_PRESET &&
-    filters.tenure === 'calendar';
+    filters.tenure === 'calendar' &&
+    filters.includeTraining;
 
   return { filters, range, update, reset, isDefault };
 }

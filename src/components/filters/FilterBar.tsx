@@ -2,7 +2,7 @@ import { RotateCcw } from 'lucide-react';
 import { MultiSelect } from './MultiSelect';
 import { DateFilter } from './DateFilter';
 import { useFilters } from '../../hooks/useFilters';
-import { useFilterOptions } from '../../hooks/useAttrition';
+import { useFilterOptions, useTrainingManagers } from '../../hooks/useAttrition';
 import { fmtDate } from '../../lib/dates';
 import type { TenureMethod } from '../../lib/types';
 
@@ -14,7 +14,11 @@ const TENURE_LABELS: Record<TenureMethod, string> = {
 
 export function FilterBar() {
   const { filters, range, update, reset, isDefault } = useFilters();
-  const opts = useFilterOptions(filters.departments, filters.subDepartments, range);
+  const opts = useFilterOptions(filters.departments, filters.subDepartments, range, filters.includeTraining);
+  const training = useTrainingManagers().data ?? [];
+  const trainingHint = training.length
+    ? `Training team = employees reporting to ${training.join(', ')}. Untick to leave them out of every number on this page.`
+    : 'Untick to leave the training team out of every number on this page.';
 
   return (
     <div className="card sticky top-[3.25rem] z-20 px-3 py-2 sm:px-4">
@@ -57,6 +61,19 @@ export function FilterBar() {
           Showing <strong className="text-slate-700 dark:text-slate-200">{fmtDate(range.start)}</strong> to{' '}
           <strong className="text-slate-700 dark:text-slate-200">{fmtDate(range.end)}</strong>
         </span>
+        <label className="flex cursor-pointer select-none items-center gap-1.5 rounded-md border border-slate-200 px-2 py-0.5 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800" title={trainingHint}>
+          <input
+            type="checkbox"
+            className="h-3.5 w-3.5 accent-brand-600"
+            checked={filters.includeTraining}
+            onChange={(e) =>
+              update(e.target.checked
+                ? { includeTraining: true }
+                // leaving the training team out: also drop its managers from the Manager filter
+                : { includeTraining: false, managers: filters.managers.filter((m) => !training.includes(m)) })}
+          />
+          Include training team
+        </label>
         <label className="flex items-center gap-1">
           Tenure method
           <select

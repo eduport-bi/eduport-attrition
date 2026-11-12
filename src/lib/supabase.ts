@@ -13,6 +13,14 @@ export const supabase = createClient(url, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
 
+/**
+ * Dashboard scope: when the "Include training team" box is unticked, tell the database to leave
+ * out employees who report to a training-team manager (see scoped_employees()).
+ */
+export function withScope<B extends { setHeader(name: string, value: string): B }>(builder: B, includeTraining?: boolean): B {
+  return includeTraining === false ? builder.setHeader('x-exclude-training', '1') : builder;
+}
+
 /** Call an Edge Function and return its JSON, turning its {error} body into a readable Error. */
 export async function callFn<T>(name: string, body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body });

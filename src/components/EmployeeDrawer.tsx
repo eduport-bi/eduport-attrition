@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Search, X } from 'lucide-react';
-import { supabase, unwrap } from '../lib/supabase';
+import { supabase, unwrap, withScope } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { downloadCsv } from '../lib/csv';
 import { EmptyState, Skeleton } from './ui/States';
@@ -38,7 +38,7 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
     enabled: !!spec,
     queryFn: async () =>
       (unwrap(
-        await supabase.rpc('get_employee_list', {
+        await withScope(supabase.rpc('get_employee_list', {
           p_start: start,
           p_end: end,
           p_kind: spec!.kind,
@@ -52,7 +52,7 @@ export function EmployeeDrawer({ spec, params, onClose }: Props) {
           p_tenure_bucket: spec!.tenureBucket ?? null,
           p_joined_from: spec!.joinedFrom ?? null,
           p_joined_to: spec!.joinedTo ?? null,
-        }),
+        }), params.includeTraining),
       ) as EmployeeDetail[] | null) ?? [],
   });
 

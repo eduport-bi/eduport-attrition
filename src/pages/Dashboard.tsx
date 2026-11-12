@@ -50,6 +50,7 @@ export function Dashboard() {
     subDepartments: filters.subDepartments,
     managers: filters.managers,
     tenure: filters.tenure,
+    includeTraining: filters.includeTraining,
   };
   const q = useAttrition(params);
 
