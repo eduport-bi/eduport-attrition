@@ -321,7 +321,7 @@ export interface AttritionResult {
 export interface FilterOptions {
   departments: string[];
   sub_departments: string[];
-  managers: { name: string; headcount: number; resigned: number }[];
+  managers: { name: string; headcount: number; resigned: number; departments?: string[] }[];
   min_date: string | null;
   max_date: string | null;
 }

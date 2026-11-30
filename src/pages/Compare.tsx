@@ -100,8 +100,15 @@ export function Compare() {
   const options = useMemo(() => {
     if (!opts.data) return [];
     return isMgr
-      ? opts.data.managers.map((m) => ({ value: m.name, hint: `${m.resigned} resigned · ${m.headcount}` }))
+      ? opts.data.managers.map((m) => ({ value: m.name, hint: `${m.departments?.length ? `${m.departments.join(', ')} · ` : ''}${m.resigned} resigned · ${m.headcount}` }))
       : opts.data.departments.map((d) => ({ value: d }));
+  }, [opts.data, isMgr]);
+
+  /** Manager name -> departments of their team, for labelling selections. */
+  const mgrDepts = useMemo(() => {
+    const m = new Map<string, string>();
+    if (isMgr) for (const x of opts.data?.managers ?? []) if (x.departments?.length) m.set(x.name, x.departments.join(', '));
+    return m;
   }, [opts.data, isMgr]);
 
   const setKeys = (next: string[]) => {
@@ -286,7 +293,7 @@ export function Compare() {
               <tbody>
                 {s.items.map((it, i) => (
                   <tr key={it.id} className="border-t border-slate-100 dark:border-slate-800/60">
-                    <td className="td whitespace-nowrap font-medium"><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />{it.key}</td>
+                    <td className="td whitespace-nowrap font-medium"><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />{it.key}{mgrDepts.get(it.key) && <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">{mgrDepts.get(it.key)}</span>}</td>
                     <td className="td">
                       <select className="input w-44 py-1 text-xs" disabled={s.same} value={s.same ? s.global.preset : it.preset} onChange={(e) => setItem(it.id, withPreset(it, e.target.value as DatePreset))}>
                         {PRESETS.map((p) => <option key={p} value={p}>{PRESET_LABELS[p]}</option>)}
@@ -338,6 +345,7 @@ export function Compare() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.label}</div>
+                      {mgrDepts.get(g.key) && <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300">{mgrDepts.get(g.key)}</div>}
                       <div className="text-[11px] text-slate-500">{periodLabel(g)}</div>
                     </div>
                     <div className="flex flex-col items-end gap-1">
