@@ -162,6 +162,14 @@ export function Compare() {
 
   const loading = groupQueries.some((q) => q.isLoading);
   const groups = items.map((it, i) => ({ ...it, label: labelOf(it), color: PALETTE[i % PALETTE.length], data: groupQueries[i]?.data, trend: trendQueries[i]?.data }));
+  /** Departments a manager's team sits in: from the options list, else from their own breakdown. */
+  const deptsOf = (key: string) => {
+    if (!isMgr) return '';
+    const known = mgrDepts.get(key);
+    if (known) return known;
+    const rows = groups.find((g) => g.key === key && g.data)?.data?.by_department ?? [];
+    return [...rows].sort((x, y) => y.active - x.active).map((r) => r.key).filter(Boolean).join(', ');
+  };
   const periodLabel = (it: Item) => `${fmtDate(it.start)} – ${fmtDate(it.end)}`;
   const differentPeriods = !s.same && new Set(items.map((i) => `${i.start}|${i.end}`)).size > 1;
 
@@ -293,7 +301,7 @@ export function Compare() {
               <tbody>
                 {s.items.map((it, i) => (
                   <tr key={it.id} className="border-t border-slate-100 dark:border-slate-800/60">
-                    <td className="td whitespace-nowrap font-medium"><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />{it.key}{mgrDepts.get(it.key) && <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">{mgrDepts.get(it.key)}</span>}</td>
+                    <td className="td whitespace-nowrap font-medium"><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />{it.key}{deptsOf(it.key) && <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">{deptsOf(it.key)}</span>}</td>
                     <td className="td">
                       <select className="input w-44 py-1 text-xs" disabled={s.same} value={s.same ? s.global.preset : it.preset} onChange={(e) => setItem(it.id, withPreset(it, e.target.value as DatePreset))}>
                         {PRESETS.map((p) => <option key={p} value={p}>{PRESET_LABELS[p]}</option>)}
@@ -345,7 +353,7 @@ export function Compare() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.label}</div>
-                      {mgrDepts.get(g.key) && <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300">{mgrDepts.get(g.key)}</div>}
+                      {deptsOf(g.key) && <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300">{deptsOf(g.key)}</div>}
                       <div className="text-[11px] text-slate-500">{periodLabel(g)}</div>
                     </div>
                     <div className="flex flex-col items-end gap-1">
