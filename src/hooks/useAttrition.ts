@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase, unwrap, withScope } from '../lib/supabase';
-import type { AttritionResult, DailyPoint, FilterOptions, JoinCohorts, SyncState, TenureMethod } from '../lib/types';
+import type { AttritionResult, DailyPoint, EmployeeDetail, FilterOptions, JoinCohorts, SyncState, TenureMethod } from '../lib/types';
+import { toISO } from '../lib/dates';
 
 /** Leavers in the period grouped by the month/quarter they joined. */
 export function useJoinCohorts(p: AttritionParams, granularity: 'month' | 'quarter') {
@@ -117,5 +118,21 @@ export function useTrainingManagers() {
       return res.error ? [] : ((res.data as string[] | null) ?? []);
     },
     staleTime: 30 * 60_000,
+  });
+}
+
+/** One cached list of everyone (current + exited), for the top-bar search and manager -> department lookups. */
+export function useEmployeeIndex(enabled: boolean) {
+  return useQuery<EmployeeDetail[]>({
+    queryKey: ['quick-search-index'],
+    enabled,
+    staleTime: 10 * 60_000,
+    queryFn: async () =>
+      (unwrap(await supabase.rpc('get_employee_list', {
+        p_start: '2000-01-01', p_end: toISO(new Date()), p_kind: 'active',
+        p_departments: null, p_sub_departments: null, p_managers: null,
+        p_job_title: null, p_department: null, p_reporting_to: null, p_tenure_method: 'calendar',
+        p_tenure_bucket: null, p_joined_from: null, p_joined_to: null,
+      })) as EmployeeDetail[] | null) ?? [],
   });
 }

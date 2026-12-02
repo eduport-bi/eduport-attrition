@@ -11,7 +11,7 @@ import { fmtDate, fromISO, presetRange, PRESET_LABELS, type DatePreset } from '.
 import { num, pct } from '../lib/format';
 import { Card, CardSkeleton, EmptyState } from '../components/ui/States';
 import { MultiSelect } from '../components/filters/MultiSelect';
-import { useFilterOptions } from '../hooks/useAttrition';
+import { useEmployeeIndex, useFilterOptions } from '../hooks/useAttrition';
 import type { AttritionResult, GroupTrend } from '../lib/types';
 
 const AXIS = '#94a3b8';
@@ -97,19 +97,35 @@ export function Compare() {
   );
   const keys = [...new Set(items.map((i) => i.key))];
 
+  // Manager -> departments of their team (largest first). Uses the options list when it carries
+  // departments, otherwise works it out from the employee list.
+  const needIndex = isMgr && !!opts.data && !opts.data.managers.some((m) => m.departments?.length);
+  const index = useEmployeeIndex(needIndex);
+  const mgrDepts = useMemo(() => {
+    const m = new Map<string, string>();
+    if (!isMgr) return m;
+    for (const x of opts.data?.managers ?? []) if (x.departments?.length) m.set(x.name, x.departments.join(', '));
+    if (m.size || !index.data) return m;
+    const counts = new Map<string, Map<string, number>>();
+    for (const e of index.data) {
+      if (!e.reporting_to || !e.department) continue;
+      const c = counts.get(e.reporting_to) ?? new Map<string, number>();
+      c.set(e.department, (c.get(e.department) ?? 0) + 1);
+      counts.set(e.reporting_to, c);
+    }
+    for (const [name, c] of counts) m.set(name, [...c].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([d]) => d).join(', '));
+    return m;
+  }, [opts.data, index.data, isMgr]);
+
   const options = useMemo(() => {
     if (!opts.data) return [];
     return isMgr
-      ? opts.data.managers.map((m) => ({ value: m.name, hint: `${m.departments?.length ? `${m.departments.join(', ')} · ` : ''}${m.resigned} resigned · ${m.headcount}` }))
+      ? opts.data.managers.map((m) => {
+          const d = mgrDepts.get(m.name);
+          return { value: m.name, keywords: d, hint: `${d ? `${d} · ` : ''}${m.resigned} resigned · ${m.headcount}` };
+        })
       : opts.data.departments.map((d) => ({ value: d }));
-  }, [opts.data, isMgr]);
-
-  /** Manager name -> departments of their team, for labelling selections. */
-  const mgrDepts = useMemo(() => {
-    const m = new Map<string, string>();
-    if (isMgr) for (const x of opts.data?.managers ?? []) if (x.departments?.length) m.set(x.name, x.departments.join(', '));
-    return m;
-  }, [opts.data, isMgr]);
+  }, [opts.data, isMgr, mgrDepts]);
 
   const setKeys = (next: string[]) => {
     const kept = s.items.filter((i) => next.includes(i.key));

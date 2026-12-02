@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
-import { supabase, unwrap } from '../lib/supabase';
-import { toISO } from '../lib/dates';
 import { EmployeeProfile } from './EmployeeProfile';
 import { useFilters } from '../hooks/useFilters';
-import type { EmployeeDetail } from '../lib/types';
+import { useEmployeeIndex } from '../hooks/useAttrition';
 
 /** Top-bar employee search: type a name or EP number, pick a person, see their profile. */
 export function QuickSearch() {
@@ -15,19 +12,8 @@ export function QuickSearch() {
   const [selected, setSelected] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
-  // One cached list of everyone (current + exited), fetched lazily on first focus
-  const all = useQuery<EmployeeDetail[]>({
-    queryKey: ['quick-search-index'],
-    enabled: open,
-    staleTime: 10 * 60_000,
-    queryFn: async () =>
-      (unwrap(await supabase.rpc('get_employee_list', {
-        p_start: '2000-01-01', p_end: toISO(new Date()), p_kind: 'active',
-        p_departments: null, p_sub_departments: null, p_managers: null,
-        p_job_title: null, p_department: null, p_reporting_to: null, p_tenure_method: 'calendar',
-        p_tenure_bucket: null, p_joined_from: null, p_joined_to: null,
-      })) as EmployeeDetail[] | null) ?? [],
-  });
+  // Fetched lazily on first focus
+  const all = useEmployeeIndex(open);
 
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();

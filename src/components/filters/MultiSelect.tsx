@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 
-export interface Option { value: string; label?: string; hint?: string }
+export interface Option { value: string; label?: string; hint?: string; /** Extra text the search box also matches. */ keywords?: string }
 
 interface Props {
   label: string;
@@ -44,7 +44,7 @@ export function MultiSelect({ label, options, value, onChange, placeholder = 'Al
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return s ? options.filter((o) => (o.label ?? o.value).toLowerCase().includes(s)) : options;
+    return s ? options.filter((o) => `${o.label ?? o.value} ${o.keywords ?? ''}`.toLowerCase().includes(s)) : options;
   }, [options, q]);
 
   const selected = new Set(value);
