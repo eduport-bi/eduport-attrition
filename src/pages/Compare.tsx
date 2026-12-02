@@ -301,7 +301,7 @@ export function Compare() {
       {/* Controls */}
       <div className="card space-y-3 p-3">
         <div className="grid gap-3 lg:grid-cols-12">
-          <div className={`lg:col-span-5 ${isMgr ? 'grid gap-3 sm:grid-cols-2' : ''}`}>
+          <div className={`lg:col-span-5 ${isMgr ? 'space-y-3' : ''}`}>
             {isMgr && (
               <MultiSelect label="Department" placeholder="All departments"
                 options={(opts.data?.departments ?? []).map((d) => ({ value: d }))} value={deptFilter} onChange={setDeptFilter} loading={opts.isLoading} />

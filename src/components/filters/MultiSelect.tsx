@@ -172,8 +172,10 @@ export function MultiSelect({ label, options, value, onChange, placeholder = 'Al
                   <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 dark:border-slate-600'}`}>
                     {on && <Check size={12} />}
                   </span>
-                  <span className="flex-1 truncate">{o.label ?? o.value}</span>
-                  {o.hint && <span className="max-w-[65%] truncate text-xs text-slate-400" title={o.hint}>{o.hint}</span>}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate" title={o.label ?? o.value}>{o.label ?? o.value}</span>
+                    {o.hint && <span className="block truncate text-xs text-slate-400" title={o.hint}>{o.hint}</span>}
+                  </span>
                 </li>
               );
             })}
