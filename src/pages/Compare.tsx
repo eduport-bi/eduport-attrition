@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -97,14 +97,17 @@ export function Compare() {
   );
   const keys = [...new Set(items.map((i) => i.key))];
 
+  /** Managers tab: narrow the manager list to these departments (empty = all). */
+  const [deptFilter, setDeptFilter] = useState<string[]>([]);
+
   // Manager -> departments of their team (largest first). Uses the options list when it carries
   // departments, otherwise works it out from the employee list.
   const needIndex = isMgr && !!opts.data && !opts.data.managers.some((m) => m.departments?.length);
   const index = useEmployeeIndex(needIndex);
   const mgrDepts = useMemo(() => {
-    const m = new Map<string, string>();
+    const m = new Map<string, string[]>();
     if (!isMgr) return m;
-    for (const x of opts.data?.managers ?? []) if (x.departments?.length) m.set(x.name, x.departments.join(', '));
+    for (const x of opts.data?.managers ?? []) if (x.departments?.length) m.set(x.name, x.departments);
     if (m.size || !index.data) return m;
     const counts = new Map<string, Map<string, number>>();
     for (const e of index.data) {
@@ -113,19 +116,21 @@ export function Compare() {
       c.set(e.department, (c.get(e.department) ?? 0) + 1);
       counts.set(e.reporting_to, c);
     }
-    for (const [name, c] of counts) m.set(name, [...c].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([d]) => d).join(', '));
+    for (const [name, c] of counts) m.set(name, [...c].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([d]) => d));
     return m;
   }, [opts.data, index.data, isMgr]);
 
   const options = useMemo(() => {
     if (!opts.data) return [];
     return isMgr
-      ? opts.data.managers.map((m) => {
-          const d = mgrDepts.get(m.name);
-          return { value: m.name, keywords: d, hint: `${d ? `${d} · ` : ''}${m.resigned} resigned · ${m.headcount}` };
-        })
+      ? opts.data.managers
+          .filter((m) => !deptFilter.length || (mgrDepts.get(m.name) ?? []).some((d) => deptFilter.includes(d)))
+          .map((m) => {
+            const d = mgrDepts.get(m.name)?.join(', ');
+            return { value: m.name, keywords: d, hint: `${d ? `${d} · ` : ''}${m.resigned} resigned · ${m.headcount}` };
+          })
       : opts.data.departments.map((d) => ({ value: d }));
-  }, [opts.data, isMgr, mgrDepts]);
+  }, [opts.data, isMgr, mgrDepts, deptFilter]);
 
   const setKeys = (next: string[]) => {
     const kept = s.items.filter((i) => next.includes(i.key));
@@ -182,7 +187,7 @@ export function Compare() {
   const deptsOf = (key: string) => {
     if (!isMgr) return '';
     const known = mgrDepts.get(key);
-    if (known) return known;
+    if (known) return known.join(', ');
     const rows = groups.find((g) => g.key === key && g.data)?.data?.by_department ?? [];
     return [...rows].sort((x, y) => y.active - x.active).map((r) => r.key).filter(Boolean).join(', ');
   };
@@ -296,8 +301,14 @@ export function Compare() {
       {/* Controls */}
       <div className="card space-y-3 p-3">
         <div className="grid gap-3 lg:grid-cols-12">
-          <MultiSelect className="lg:col-span-5" label={`${isMgr ? 'Managers' : 'Departments'} to compare`} placeholder={`Select ${noun}s...`}
-            options={options} value={keys} onChange={setKeys} loading={opts.isLoading} />
+          <div className={`lg:col-span-5 ${isMgr ? 'grid gap-3 sm:grid-cols-2' : ''}`}>
+            {isMgr && (
+              <MultiSelect label="Department" placeholder="All departments"
+                options={(opts.data?.departments ?? []).map((d) => ({ value: d }))} value={deptFilter} onChange={setDeptFilter} loading={opts.isLoading} />
+            )}
+            <MultiSelect label={`${isMgr ? 'Managers' : 'Departments'} to compare`} placeholder={`Select ${noun}s...`}
+              options={options} value={keys} onChange={setKeys} loading={opts.isLoading} />
+          </div>
           <div className="lg:col-span-7">
             <div className="mb-1 flex items-center justify-between">
               <span className="label mb-0">Period</span>
