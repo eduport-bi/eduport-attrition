@@ -100,37 +100,42 @@ export function Compare() {
   /** Managers tab: narrow the manager list to these departments (empty = all). */
   const [deptFilter, setDeptFilter] = useState<string[]>([]);
 
-  // Manager -> departments of their team (largest first). Uses the options list when it carries
-  // departments, otherwise works it out from the employee list.
-  const needIndex = isMgr && !!opts.data && !opts.data.managers.some((m) => m.departments?.length);
-  const index = useEmployeeIndex(needIndex);
-  const mgrDepts = useMemo(() => {
-    const m = new Map<string, string[]>();
-    if (!isMgr) return m;
-    for (const x of opts.data?.managers ?? []) if (x.departments?.length) m.set(x.name, x.departments);
-    if (m.size || !index.data) return m;
-    const counts = new Map<string, Map<string, number>>();
+  // Manager -> the department they belong to: their own employee record when the name matches
+  // exactly one person, otherwise the department most of their team sits in.
+  const index = useEmployeeIndex(isMgr);
+  const mgrDept = useMemo(() => {
+    const m = new Map<string, string>();
+    if (!isMgr || !index.data) return m;
+    const norm = (v: string) => v.trim().toLowerCase();
+    const own = new Map<string, string[]>();
+    const team = new Map<string, Map<string, number>>();
     for (const e of index.data) {
-      if (!e.reporting_to || !e.department) continue;
-      const c = counts.get(e.reporting_to) ?? new Map<string, number>();
-      c.set(e.department, (c.get(e.department) ?? 0) + 1);
-      counts.set(e.reporting_to, c);
+      if (!e.department) continue;
+      if (e.full_name) own.set(norm(e.full_name), [...(own.get(norm(e.full_name)) ?? []), e.department]);
+      if (e.reporting_to) {
+        const c = team.get(e.reporting_to) ?? new Map<string, number>();
+        c.set(e.department, (c.get(e.department) ?? 0) + 1);
+        team.set(e.reporting_to, c);
+      }
     }
-    for (const [name, c] of counts) m.set(name, [...c].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([d]) => d));
+    for (const [name, c] of team) {
+      const mine = own.get(norm(name));
+      m.set(name, mine?.length === 1 ? mine[0] : [...c].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0][0]);
+    }
     return m;
-  }, [opts.data, index.data, isMgr]);
+  }, [index.data, isMgr]);
 
   const options = useMemo(() => {
     if (!opts.data) return [];
     return isMgr
       ? opts.data.managers
-          .filter((m) => !deptFilter.length || (mgrDepts.get(m.name) ?? []).some((d) => deptFilter.includes(d)))
+          .filter((m) => !deptFilter.length || deptFilter.includes(mgrDept.get(m.name) ?? ''))
           .map((m) => {
-            const d = mgrDepts.get(m.name)?.join(', ');
+            const d = mgrDept.get(m.name);
             return { value: m.name, keywords: d, hint: `${d ? `${d} · ` : ''}${m.resigned} resigned · ${m.headcount}` };
           })
       : opts.data.departments.map((d) => ({ value: d }));
-  }, [opts.data, isMgr, mgrDepts, deptFilter]);
+  }, [opts.data, isMgr, mgrDept, deptFilter]);
 
   const setKeys = (next: string[]) => {
     const kept = s.items.filter((i) => next.includes(i.key));
@@ -183,14 +188,7 @@ export function Compare() {
 
   const loading = groupQueries.some((q) => q.isLoading);
   const groups = items.map((it, i) => ({ ...it, label: labelOf(it), color: PALETTE[i % PALETTE.length], data: groupQueries[i]?.data, trend: trendQueries[i]?.data }));
-  /** Departments a manager's team sits in: from the options list, else from their own breakdown. */
-  const deptsOf = (key: string) => {
-    if (!isMgr) return '';
-    const known = mgrDepts.get(key);
-    if (known) return known.join(', ');
-    const rows = groups.find((g) => g.key === key && g.data)?.data?.by_department ?? [];
-    return [...rows].sort((x, y) => y.active - x.active).map((r) => r.key).filter(Boolean).join(', ');
-  };
+  const deptsOf = (key: string) => (isMgr ? mgrDept.get(key) ?? '' : '');
   const periodLabel = (it: Item) => `${fmtDate(it.start)} – ${fmtDate(it.end)}`;
   const differentPeriods = !s.same && new Set(items.map((i) => `${i.start}|${i.end}`)).size > 1;
 
